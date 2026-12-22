@@ -28,6 +28,11 @@ class UserController extends Controller
     use ApiResponse;
     use SyncsUserAccess;
 
+    private const SAP_ID_MESSAGES = [
+        'registration_no.unique' => 'Another account already uses this SAP ID.',
+        'registration_no.max' => 'The SAP ID may not be longer than 50 characters.',
+    ];
+
     public function __construct(private ProgramScopeService $programScope) {}
 
     public function index(Request $request): JsonResponse
@@ -110,7 +115,7 @@ class UserController extends Controller
             'phone' => ['nullable', 'string', 'max:20'],
             'password' => ['required', Password::defaults()],
             'status' => ['nullable', Rule::in(['active', 'inactive', 'suspended'])],
-            'registration_no' => ['nullable', 'string', 'max:50'],
+            'registration_no' => ['nullable', 'string', 'max:50', 'unique:users,registration_no'],
             'father_name' => ['nullable', 'string', 'max:255'],
             'program' => ['nullable', 'string', 'max:255'],
             'department' => ['nullable', 'string', 'max:255'],
@@ -118,7 +123,7 @@ class UserController extends Controller
             'department_id' => ['nullable', 'exists:departments,id'],
             'program_id' => ['nullable', 'exists:programs,id'],
             'is_proposal_enrolled' => ['nullable', 'boolean'],
-        ], $this->accessRules()));
+        ], $this->accessRules()), self::SAP_ID_MESSAGES);
 
         $this->assertValidAccessPayload($validated);
         $this->assertCanAssignAccess($request->user(), $validated, []);
@@ -191,7 +196,7 @@ class UserController extends Controller
             'email' => ['required', 'email', Rule::unique('users')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:20'],
             'status' => ['nullable', Rule::in(['active', 'inactive', 'suspended'])],
-            'registration_no' => ['nullable', 'string', 'max:50'],
+            'registration_no' => ['nullable', 'string', 'max:50', Rule::unique('users', 'registration_no')->ignore($user->id)],
             'father_name' => ['nullable', 'string', 'max:255'],
             'program' => ['nullable', 'string', 'max:255'],
             'department' => ['nullable', 'string', 'max:255'],
@@ -199,7 +204,7 @@ class UserController extends Controller
             'department_id' => ['nullable', 'exists:departments,id'],
             'program_id' => ['nullable', 'exists:programs,id'],
             'is_proposal_enrolled' => ['nullable', 'boolean'],
-        ], $this->accessRules(false)));
+        ], $this->accessRules(false)), self::SAP_ID_MESSAGES);
 
         if (array_key_exists('session', $validated)) {
             $validated['session'] = $validated['session'] !== null && $validated['session'] !== ''

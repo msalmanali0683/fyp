@@ -12,8 +12,11 @@ class EvaluatorReviewAnswerResource extends JsonResource
         return [
             'id' => $this->id,
             'question_id' => $this->question_id,
-            'question_text' => $this->whenLoaded('question', fn () => $this->question->text),
-            'max_marks' => $this->whenLoaded('question', fn () => $this->question->max_marks),
+            // Values saved with the answer win, so later question edits don't rewrite history.
+            'question_text' => $this->question_text
+                ?? $this->whenLoaded('question', fn () => $this->question?->text),
+            'max_marks' => $this->max_marks
+                ?? $this->whenLoaded('question', fn () => $this->question?->max_marks),
             'marks_awarded' => $this->marks_awarded,
             'comment' => $this->comment,
         ];

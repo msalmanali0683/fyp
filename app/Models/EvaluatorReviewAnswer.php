@@ -10,7 +10,9 @@ class EvaluatorReviewAnswer extends Model
     protected $fillable = [
         'evaluator_review_id',
         'question_id',
+        'question_text',
         'marks_awarded',
+        'max_marks',
         'comment',
     ];
 
@@ -18,6 +20,7 @@ class EvaluatorReviewAnswer extends Model
     {
         return [
             'marks_awarded' => 'integer',
+            'max_marks' => 'integer',
         ];
     }
 

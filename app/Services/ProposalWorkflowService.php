@@ -1426,7 +1426,9 @@ class ProposalWorkflowService
 
             $rows[] = [
                 'question_id' => $question->id,
+                'question_text' => $question->text,
                 'marks_awarded' => $marks,
+                'max_marks' => $question->max_marks,
                 'comment' => $answer['comment'] ?? null,
             ];
             $total += $marks;

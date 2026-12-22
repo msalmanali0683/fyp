@@ -144,6 +144,15 @@ class QuestionBankTest extends TestCase
         $this->deleteJson("/api/question-bank/{$question->id}")->assertStatus(422);
 
         $this->assertDatabaseHas('evaluation_questions', ['id' => $question->id]);
+
+        // The scale can't change once marked against; wording and order still can.
+        $this->putJson("/api/question-bank/{$question->id}", ['max_marks' => 20])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('max_marks');
+        $this->putJson("/api/question-bank/{$question->id}", ['max_marks' => 10, 'text' => 'Q1 reworded'])
+            ->assertOk()
+            ->assertJsonPath('data.text', 'Q1 reworded');
+        $this->assertSame(10, $question->fresh()->max_marks);
     }
 
     public function test_evaluator_answers_multi_question_bank_and_total_is_summed(): void
@@ -205,7 +214,16 @@ class QuestionBankTest extends TestCase
             'question_id' => $q1->id,
             'marks_awarded' => 35,
             'comment' => 'Very clear.',
+            'question_text' => 'Clarity',
+            'max_marks' => 40,
         ]);
+
+        // Rewording the question later must not change what the evaluator answered.
+        $q1->update(['text' => 'Clarity of writing']);
+        $answer = $review->answers()->where('question_id', $q1->id)->with('question')->firstOrFail();
+        $payload = (new \App\Http\Resources\EvaluatorReviewAnswerResource($answer))->resolve();
+        $this->assertSame('Clarity', $payload['question_text']);
+        $this->assertSame(40, $payload['max_marks']);
     }
 
     public function test_missing_answer_for_a_question_is_rejected(): void

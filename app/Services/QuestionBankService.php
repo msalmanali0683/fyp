@@ -60,6 +60,15 @@ class QuestionBankService
 
         if (array_key_exists('max_marks', $data)) {
             $this->assertValidMaxMarks((int) $data['max_marks']);
+
+            // Changing the scale after evaluators have marked against it would make
+            // their scores incomparable with the ones still to come.
+            if ((int) $data['max_marks'] !== (int) $question->max_marks
+                && EvaluatorReviewAnswer::where('question_id', $question->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'max_marks' => ['Evaluators have already marked this question out of '.$question->max_marks.'. To use a different maximum, deactivate this question and add a new one.'],
+                ]);
+            }
         }
 
         $question->update(array_intersect_key($data, array_flip(['text', 'max_marks', 'order', 'is_active'])));

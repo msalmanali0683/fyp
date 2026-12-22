@@ -62,9 +62,11 @@ class FacultyImportService
             ];
 
             $validator = Validator::make($payload, [
-                'registration_no' => ['required', 'string', 'max:50'],
+                'registration_no' => ['required', 'string', 'max:50', 'unique:users,registration_no'],
                 'name' => ['required', 'string', 'max:255'],
                 'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            ], [
+                'registration_no.unique' => 'SAP ID :input already belongs to another account.',
             ]);
 
             if ($validator->fails()) {

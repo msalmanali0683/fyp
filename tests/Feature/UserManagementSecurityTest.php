@@ -71,6 +71,33 @@ class UserManagementSecurityTest extends TestCase
         ], $overrides);
     }
 
+    public function test_sap_id_must_be_unique_on_create_and_update(): void
+    {
+        Sanctum::actingAs($this->admin());
+
+        $taken = $this->member($this->cs, 'student');
+        $taken->update(['registration_no' => 'SAP-777']);
+        $other = $this->member($this->cs, 'student');
+
+        $this->postJson('/api/users', [
+            'name' => 'Duplicate',
+            'email' => 'duplicate@example.com',
+            'password' => 'Password123!',
+            'program_id' => $this->cs->id,
+            'roles' => ['student'],
+            'registration_no' => 'SAP-777',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['registration_no' => 'Another account already uses this SAP ID.']);
+
+        $this->putJson("/api/users/{$other->id}", $this->payloadFor($other, ['registration_no' => 'SAP-777']))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('registration_no');
+
+        // Saving an account with its own SAP ID unchanged is fine.
+        $this->putJson("/api/users/{$taken->id}", $this->payloadFor($taken, ['registration_no' => 'SAP-777']))
+            ->assertOk();
+    }
+
     public function test_committee_head_cannot_create_an_admin(): void
     {
         Sanctum::actingAs($this->makeHead($this->cs));

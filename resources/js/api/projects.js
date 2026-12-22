@@ -72,10 +72,11 @@ export const updatePhase = async (projectId, phase, payload) => {
   return data
 }
 
-export const uploadPhaseAttachment = async (projectId, phase, file) => {
+export const uploadPhaseAttachment = async (projectId, phase, file, options = {}) => {
   const formData = new FormData()
   formData.append('file', file)
   const { data } = await api.post(`/api/projects/${projectId}/phases/${phase}/attachment`, formData, {
+    ...options,
     headers: { 'Content-Type': 'multipart/form-data' },
   })
   return data

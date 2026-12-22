@@ -550,6 +550,7 @@ import {
   updateProposalSession,
 } from '@/api/proposalSessions'
 import { formatApiError } from '@/utils/apiErrors'
+import { checkUpload } from '@/utils/uploads'
 import { useAuthStore } from '@/stores/auth'
 import { confirmDialog } from '@/composables/useConfirm'
 import { toast } from '@/composables/useToast'
@@ -1067,6 +1068,12 @@ const handleStudentImportFile = async (event) => {
   event.target.value = ''
 
   if (!file || !session.value?.id) {
+    return
+  }
+
+  const fileProblem = checkUpload(file, 'spreadsheet')
+  if (fileProblem) {
+    loadError.value = fileProblem
     return
   }
 
