@@ -14,7 +14,7 @@
               <i class="bi bi-plus-lg me-1"></i> Add
             </button>
           </template>
-          <DataTable :columns="departmentColumns" :rows="departments" :mobile-card-view="true">
+          <DataTable :columns="departmentColumns" :rows="departments" :mobile-card-view="true" :loading="deptLoading" :error="deptLoadError" @retry="loadDepartments">
             <template #cell-is_active="{ row }">
               <AppBadge :variant="row.is_active ? 'success' : 'secondary'">
                 {{ row.is_active ? 'Active' : 'Inactive' }}
@@ -39,7 +39,7 @@
               <i class="bi bi-plus-lg me-1"></i> Add
             </button>
           </template>
-          <DataTable :columns="programColumns" :rows="programs" :mobile-card-view="true">
+          <DataTable :columns="programColumns" :rows="programs" :mobile-card-view="true" :loading="programLoading" :error="programLoadError" @retry="loadPrograms">
             <template #cell-department_name="{ row }">
               {{ row.department_name || row.department?.name || '—' }}
             </template>
@@ -255,14 +255,35 @@ const grantColumns = [
   { key: 'created_at', label: 'Date' },
 ]
 
+const deptLoading = ref(false)
+const deptLoadError = ref('')
+const programLoading = ref(false)
+const programLoadError = ref('')
+
 const loadDepartments = async () => {
-  const res = await fetchDepartments()
-  departments.value = res.data?.departments || []
+  deptLoading.value = true
+  deptLoadError.value = ''
+  try {
+    const res = await fetchDepartments()
+    departments.value = res.data?.departments || []
+  } catch (err) {
+    deptLoadError.value = formatApiError(err, 'Could not load the departments.')
+  } finally {
+    deptLoading.value = false
+  }
 }
 
 const loadPrograms = async () => {
-  const res = await fetchPrograms({ all: true, active_only: false })
-  programs.value = res.data?.programs || []
+  programLoading.value = true
+  programLoadError.value = ''
+  try {
+    const res = await fetchPrograms({ all: true, active_only: false })
+    programs.value = res.data?.programs || []
+  } catch (err) {
+    programLoadError.value = formatApiError(err, 'Could not load the programs.')
+  } finally {
+    programLoading.value = false
+  }
 }
 
 const loadGrants = async () => {
@@ -396,8 +417,5 @@ const revokeGrant = async (grant) => {
   }
 }
 
-onMounted(async () => {
-  await loadDepartments()
-  await loadPrograms()
-})
+onMounted(() => Promise.all([loadDepartments(), loadPrograms()]))
 </script>

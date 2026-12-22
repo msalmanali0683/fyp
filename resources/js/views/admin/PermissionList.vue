@@ -6,7 +6,14 @@
       breadcrumb="Permissions"
     />
 
-    <div v-if="!permissionGroups.length" class="text-muted">Loading permissions...</div>
+    <div v-if="loadError" class="alert alert-danger d-flex align-items-center justify-content-between gap-3" role="alert">
+      <span>{{ loadError }}</span>
+      <button type="button" class="btn btn-sm btn-outline-danger" @click="loadPermissions">Retry</button>
+    </div>
+
+    <div v-else-if="loading" class="text-muted">Loading permissions...</div>
+
+    <div v-else-if="!permissionGroups.length" class="text-muted">No permissions found.</div>
 
     <div v-else class="permission-picker">
       <div class="permission-picker__search mb-3">
@@ -62,6 +69,7 @@ import PageHeader from '@/components/ui/PageHeader.vue'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import { fetchPermissions } from '@/api/permissions'
 import { roleLabel } from '@/utils/roles'
+import { formatApiError } from '@/utils/apiErrors'
 
 const permissions = ref([])
 const permissionGroups = ref([])
@@ -99,11 +107,24 @@ const filteredGroups = computed(() => {
     .filter((group) => group.permissions.length > 0)
 })
 
-onMounted(async () => {
-  const res = await fetchPermissions()
-  permissions.value = res.data.permissions || res.data
-  permissionGroups.value = res.data.groups || []
-})
+const loading = ref(true)
+const loadError = ref('')
+
+const loadPermissions = async () => {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const res = await fetchPermissions()
+    permissions.value = res.data.permissions || res.data
+    permissionGroups.value = res.data.groups || []
+  } catch (err) {
+    loadError.value = formatApiError(err, 'Could not load the permissions.')
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(loadPermissions)
 </script>
 
 <style scoped>

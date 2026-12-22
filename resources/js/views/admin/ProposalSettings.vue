@@ -116,8 +116,8 @@
 </template>
 
 <script setup>
-import { computed, defineComponent, h, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { computed, defineComponent, h, onMounted, reactive, ref } from 'vue'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import { fetchProposalSettings, updateProposalSettings } from '@/api/proposals'
@@ -311,22 +311,7 @@ const saveSection = async (section, phase) => {
   }
 }
 
-const warnBeforeUnload = (event) => {
-  if (anyDirty.value) {
-    event.preventDefault()
-    event.returnValue = ''
-  }
-}
+useUnsavedChanges(() => anyDirty.value)
 
-onMounted(() => {
-  window.addEventListener('beforeunload', warnBeforeUnload)
-  loadSettings()
-})
-
-onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnload))
-
-onBeforeRouteLeave(() => {
-  if (!anyDirty.value) return true
-  return window.confirm('You have unsaved changes on this page. Leave without saving?')
-})
+onMounted(loadSettings)
 </script>

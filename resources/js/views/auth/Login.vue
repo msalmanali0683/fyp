@@ -1,6 +1,10 @@
 <template>
   <AuthLayout>
     <form class="auth-form" @submit.prevent="handleSubmit" novalidate>
+      <div v-if="sessionExpired && !error" class="alert alert-warning d-flex align-items-center py-2 mb-3" role="status">
+        <i class="bi bi-clock-history me-2"></i>
+        <span>Your session expired. Sign in again to go back to where you were.</span>
+      </div>
       <div v-if="error" class="alert alert-danger d-flex align-items-center py-2 mb-3" role="alert">
         <i class="bi bi-exclamation-circle me-2"></i>
         <span>{{ error }}</span>
@@ -86,7 +90,7 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -98,6 +102,7 @@ const route = useRoute()
 const error = ref('')
 const showPassword = ref(false)
 const showDemoHint = import.meta.env.DEV
+const sessionExpired = computed(() => route.query.expired === '1')
 
 const form = reactive({
   email: '',
@@ -116,7 +121,8 @@ const handleSubmit = async () => {
   try {
     await authStore.login(form)
     const redirect = route.query.redirect
-    if (redirect && typeof redirect === 'string') {
+    // Only follow in-app paths ("/projects/5"), never "//evil.example" or full URLs.
+    if (typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.includes('\\')) {
       router.push(redirect)
     } else {
       router.push(authStore.resolveHomeRoute())

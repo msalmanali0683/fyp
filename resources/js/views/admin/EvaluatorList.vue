@@ -79,7 +79,7 @@
       </div>
     </AppCard>
 
-    <DataTable title="All Evaluators" :columns="columns" :rows="evaluators" :mobile-card-view="true">
+    <DataTable title="All Evaluators" :columns="columns" :rows="evaluators" :mobile-card-view="true" :loading="listLoading" :error="listError" @retry="loadEvaluators">
       <template #cell-name="{ row }">
         <div class="avatar-cell">
           <img :src="avatarUrl(row.name)" :alt="row.name" />
@@ -374,8 +374,21 @@ const buildParams = () => {
   return params
 }
 
+const listLoading = ref(false)
+const listError = ref('')
+
 const loadEvaluators = async () => {
-  const res = await fetchEvaluatorOverview(buildParams())
+  listLoading.value = true
+  listError.value = ''
+  let res
+  try {
+    res = await fetchEvaluatorOverview(buildParams())
+  } catch (err) {
+    listError.value = err?.response?.data?.message || 'Could not load the evaluators.'
+    return
+  } finally {
+    listLoading.value = false
+  }
   let rows = res.data || []
 
   if (filters.quick === 'has_pending') {

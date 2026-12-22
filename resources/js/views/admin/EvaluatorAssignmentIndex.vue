@@ -6,6 +6,11 @@
       breadcrumb="Evaluator Assignment"
     />
 
+    <div v-if="setupError" class="alert alert-danger d-flex align-items-center justify-content-between gap-3" role="alert">
+      <span>{{ setupError }}</span>
+      <button type="button" class="btn btn-sm btn-outline-danger" @click="loadPage">Retry</button>
+    </div>
+
     <AppCard title="Select Session &amp; Phase" class="mb-3">
       <div class="row g-3 align-items-end">
         <div class="col-md-4">
@@ -298,10 +303,19 @@ const copyEmails = async () => {
   }
 }
 
-onMounted(async () => {
-  await Promise.all([loadSessions(), loadSettings()])
+const setupError = ref('')
+
+const loadPage = async () => {
+  setupError.value = ''
+  const [sessionsResult, settingsResult] = await Promise.allSettled([loadSessions(), loadSettings()])
+  const problems = []
+  if (sessionsResult.status === 'rejected') problems.push(formatApiError(sessionsResult.reason, 'Could not load the sessions.'))
+  if (settingsResult.status === 'rejected') problems.push(formatApiError(settingsResult.reason, 'Could not load the evaluator settings.'))
+  setupError.value = problems.join(' ')
   await loadPending()
-})
+}
+
+onMounted(loadPage)
 </script>
 
 <style scoped>
