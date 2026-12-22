@@ -35,12 +35,18 @@ class ProfileController extends Controller
     public function update(UpdateProfileRequest $request): JsonResponse
     {
         $user = $request->user();
-        $user->update($request->validated());
+        $user->update($request->safe()->only(['name', 'email', 'phone']));
 
         ActivityLogService::log('update', 'profile', 'Profile updated');
 
         return $this->success([
-            'user' => new UserResource($user->fresh()->load('roles', 'permissions')),
+            'user' => new UserResource($user->fresh()->load([
+                'roles',
+                'permissions',
+                'programRelation.department',
+                'departmentRelation',
+                'programMemberships.program.department',
+            ])),
         ], 'Profile updated successfully.');
     }
 
