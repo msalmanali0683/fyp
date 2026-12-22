@@ -49,7 +49,20 @@
         </div>
         <div class="col-12">
           <label class="form-label">{{ deliverableFileUrl ? 'Replace Phase File (PDF)' : 'Phase File (PDF)' }}</label>
-          <input type="file" accept="application/pdf,.pdf" class="form-control" @change="onFileChange" />
+          <input
+            ref="fileInput"
+            type="file"
+            accept="application/pdf,.pdf"
+            class="form-control"
+            :class="{ 'is-invalid': fileError }"
+            @change="onFileChange"
+          />
+          <div v-if="fileError" class="invalid-feedback d-block">{{ fileError }}</div>
+          <small v-else-if="pendingFile" class="text-muted d-block mt-1">
+            Selected: {{ pendingFile.name }} ({{ formatBytes(pendingFile.size) }})
+          </small>
+          <small v-else class="text-muted d-block mt-1">PDF, up to {{ formatBytes(UPLOAD_LIMITS.pdf.maxKb * 1024) }}.</small>
+          <UploadProgress :percent="upload.percent.value" />
         </div>
         <div class="col-12 d-flex flex-wrap gap-2">
           <button type="button" class="btn btn-outline-primary btn-sm" :disabled="saving" @click="saveDraft">
@@ -94,6 +107,8 @@ import ProposalPdfPreview from '@/components/proposal/ProposalPdfPreview.vue'
 import { submitPhase, updatePhase, uploadPhaseAttachment } from '@/api/projects'
 import { formatApiError } from '@/utils/apiErrors'
 import { appUrl } from '@/utils/baseUrl'
+import UploadProgress from '@/components/ui/UploadProgress.vue'
+import { UPLOAD_LIMITS, checkUpload, formatBytes, useUploadProgress } from '@/utils/uploads'
 
 const props = defineProps({
   project: { type: Object, required: true },
@@ -105,6 +120,21 @@ const emit = defineEmits(['updated', 'error'])
 const saving = ref(false)
 const content = ref('')
 const pendingFile = ref(null)
+const fileError = ref('')
+const fileInput = ref(null)
+const upload = useUploadProgress()
+
+const sendPendingFile = async () => {
+  if (!pendingFile.value) return
+  upload.start()
+  try {
+    await uploadPhaseAttachment(props.project.id, phaseRow.value.phase, pendingFile.value, upload.options)
+  } finally {
+    upload.done()
+  }
+  pendingFile.value = null
+  if (fileInput.value) fileInput.value.value = ''
+}
 
 const phaseRow = computed(() => {
   const phase = props.project?.current_phase
@@ -150,17 +180,21 @@ watch(
 const formatDate = (value) => (value ? new Date(value).toLocaleString() : '')
 
 const onFileChange = (event) => {
-  pendingFile.value = event.target.files?.[0] || null
+  const file = event.target.files?.[0] || null
+  fileError.value = checkUpload(file, 'pdf')
+  if (fileError.value) {
+    pendingFile.value = null
+    event.target.value = ''
+    return
+  }
+  pendingFile.value = file
 }
 
 const saveDraft = async () => {
   if (!phaseRow.value) return
   saving.value = true
   try {
-    if (pendingFile.value) {
-      await uploadPhaseAttachment(props.project.id, phaseRow.value.phase, pendingFile.value)
-      pendingFile.value = null
-    }
+    await sendPendingFile()
     await updatePhase(props.project.id, phaseRow.value.phase, { content: content.value })
     emit('updated')
   } catch (err) {
@@ -174,10 +208,7 @@ const submitDeliverable = async () => {
   if (!phaseRow.value) return
   saving.value = true
   try {
-    if (pendingFile.value) {
-      await uploadPhaseAttachment(props.project.id, phaseRow.value.phase, pendingFile.value)
-      pendingFile.value = null
-    }
+    await sendPendingFile()
     if (content.value !== (phaseRow.value.content || '')) {
       await updatePhase(props.project.id, phaseRow.value.phase, { content: content.value })
     }

@@ -51,9 +51,13 @@
                   class="form-control"
                   accept="application/pdf,.pdf"
                   required
+                  :class="{ 'is-invalid': proposalFileError }"
                   @change="onProposalFileChange"
                 />
-                <small v-if="proposalFileName" class="text-muted d-block mt-1">Selected: {{ proposalFileName }}</small>
+                <div v-if="proposalFileError" class="invalid-feedback d-block">{{ proposalFileError }}</div>
+                <small v-else-if="proposalFileName" class="text-muted d-block mt-1">Selected: {{ proposalFileName }}</small>
+                <small v-else class="text-muted d-block mt-1">{{ pdfLimitText }}</small>
+                <UploadProgress :percent="proposalUpload.percent.value" />
               </div>
               <div class="col-md-6">
                 <SupervisorPicker
@@ -800,9 +804,13 @@
               type="file"
               class="form-control mb-2"
               accept="application/pdf,.pdf"
+              :class="{ 'is-invalid': revisionFileError }"
               @change="onRevisionFileChange"
             />
-            <small v-if="revisionFileName" class="text-muted d-block mb-2">Selected: {{ revisionFileName }}</small>
+            <div v-if="revisionFileError" class="invalid-feedback d-block mb-2">{{ revisionFileError }}</div>
+            <small v-else-if="revisionFileName" class="text-muted d-block mb-2">Selected: {{ revisionFileName }}</small>
+            <small v-else class="text-muted d-block mb-2">{{ pdfLimitText }}</small>
+            <UploadProgress :percent="revisionUpload.percent.value" class="mb-2" />
             <a
               v-if="proposalDocumentUrl"
               :href="proposalDocumentUrl"
@@ -1609,6 +1617,8 @@ import { confirmDialog } from '@/composables/useConfirm'
 import { toast } from '@/composables/useToast'
 import { useDraft } from '@/composables/useDraft'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
+import UploadProgress from '@/components/ui/UploadProgress.vue'
+import { UPLOAD_LIMITS, checkUpload, formatBytes, useUploadProgress } from '@/utils/uploads'
 import { useWorkflowNotifications } from '@/composables/useWorkflowNotifications'
 import {
   fetchProjects,
@@ -1729,6 +1739,11 @@ const proposalFileInput = ref(null)
 const revisionFile = ref(null)
 const revisionFileName = ref('')
 const revisionFileInput = ref(null)
+const proposalFileError = ref('')
+const revisionFileError = ref('')
+const proposalUpload = useUploadProgress()
+const revisionUpload = useUploadProgress()
+const pdfLimitText = `PDF, up to ${formatBytes(UPLOAD_LIMITS.pdf.maxKb * 1024)}.`
 
 // Evaluator answers are long to type: keep a local draft so an expired session,
 // a reload or an accidental navigation doesn't lose them.
@@ -2409,29 +2424,28 @@ const loadEligibleMembersForProject = async () => {
 
 const onProposalFileChange = (event) => {
   const file = event.target.files?.[0] || null
-  if (file && file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-    formError.value = 'Only PDF files are allowed.'
+  proposalFileError.value = checkUpload(file, 'pdf')
+  if (proposalFileError.value) {
     proposalFile.value = null
     proposalFileName.value = ''
     if (proposalFileInput.value) proposalFileInput.value.value = ''
     return
   }
-  formError.value = ''
   proposalFile.value = file
-  proposalFileName.value = file?.name || ''
+  proposalFileName.value = file ? `${file.name} (${formatBytes(file.size)})` : ''
 }
 
 const onRevisionFileChange = (event) => {
   const file = event.target.files?.[0] || null
-  if (file && file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-    toast.warning('Only PDF files are allowed.')
+  revisionFileError.value = checkUpload(file, 'pdf')
+  if (revisionFileError.value) {
     revisionFile.value = null
     revisionFileName.value = ''
     if (revisionFileInput.value) revisionFileInput.value.value = ''
     return
   }
   revisionFile.value = file
-  revisionFileName.value = file?.name || ''
+  revisionFileName.value = file ? `${file.name} (${formatBytes(file.size)})` : ''
 }
 
 const loadFormData = async () => {
@@ -2793,7 +2807,8 @@ const registerProposal = async () => {
     formData.append('proposal_file', proposalFile.value)
     inviteeIds.map(Number).forEach((id) => formData.append('invitee_ids[]', id))
 
-    const res = await submitProposal(formData)
+    proposalUpload.start()
+    const res = await submitProposal(formData, proposalUpload.options)
     project.value = res.data
     canRegisterProposal.value = false
     proposalFile.value = null
@@ -2801,6 +2816,7 @@ const registerProposal = async () => {
   } catch (err) {
     formError.value = formatApiError(err, 'Submission failed.')
   } finally {
+    proposalUpload.done()
     saving.value = false
   }
 }
@@ -3379,14 +3395,16 @@ const resubmit = async () => {
   try {
     const formData = new FormData()
     formData.append('proposal_file', revisionFile.value)
-    const res = await resubmitProposal(project.value.id, formData)
+    revisionUpload.start()
+    const res = await resubmitProposal(project.value.id, formData, revisionUpload.options)
     project.value = res.data
     revisionFile.value = null
     revisionFileName.value = ''
     if (revisionFileInput.value) revisionFileInput.value.value = ''
   } catch (err) {
-    toast.error(err.response?.data?.message || 'Resubmit failed.')
+    toast.error(formatApiError(err, 'Resubmit failed.'))
   } finally {
+    revisionUpload.done()
     saving.value = false
   }
 }

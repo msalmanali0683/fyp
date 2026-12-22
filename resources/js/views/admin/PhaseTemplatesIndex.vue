@@ -100,6 +100,7 @@ import { useAuthStore } from '@/stores/auth'
 import { confirmDialog } from '@/composables/useConfirm'
 import { toast } from '@/composables/useToast'
 import { formatApiError } from '@/utils/apiErrors'
+import { checkUpload } from '@/utils/uploads'
 
 const authStore = useAuthStore()
 const canManage = computed(() => authStore.canManagePhaseTemplates)
@@ -128,8 +129,18 @@ const setFileInputRef = (phaseKey, el) => {
   if (el) fileInputRefs[phaseKey] = el
 }
 
+const TEMPLATE_RULE = { maxKb: 10240, extensions: ['pdf', 'doc', 'docx'], label: 'PDF or Word' }
+
 const onFileSelected = (phaseKey, event) => {
-  uploadForms[phaseKey].file = event.target.files[0] || null
+  const file = event.target.files[0] || null
+  const problem = checkUpload(file, TEMPLATE_RULE)
+  if (problem) {
+    toast.error(problem)
+    event.target.value = ''
+    uploadForms[phaseKey].file = null
+    return
+  }
+  uploadForms[phaseKey].file = file
 }
 
 const loadTemplates = async () => {

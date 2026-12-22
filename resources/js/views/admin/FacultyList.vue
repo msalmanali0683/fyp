@@ -302,6 +302,7 @@ import UserAccessFields from '@/components/admin/UserAccessFields.vue'
 import ProgramDepartmentFields from '@/components/admin/ProgramDepartmentFields.vue'
 import { formatApiError } from '@/utils/apiErrors'
 import { toast } from '@/composables/useToast'
+import { checkUpload } from '@/utils/uploads'
 import {
   fetchFacultyUsers,
   createFacultyUser,
@@ -548,6 +549,12 @@ const handleImportFile = async (event) => {
   event.target.value = ''
 
   if (!file) {
+    return
+  }
+
+  const fileProblem = checkUpload(file, 'spreadsheet')
+  if (fileProblem) {
+    toast.error(fileProblem)
     return
   }
 

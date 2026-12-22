@@ -50,8 +50,9 @@ export const fetchPendingInvitations = async () => {
   return data
 }
 
-export const submitProposal = async (payload) => {
+export const submitProposal = async (payload, options = {}) => {
   const { data } = await api.post('/api/proposals/submit', payload, {
+    ...options,
     headers: { 'Content-Type': 'multipart/form-data' },
   })
   return data
@@ -100,8 +101,9 @@ export const submitEvaluatorReview = async (projectId, payload) => {
   return data
 }
 
-export const resubmitProposal = async (projectId, formData) => {
+export const resubmitProposal = async (projectId, formData, options = {}) => {
   const { data } = await api.post(`/api/projects/${projectId}/resubmit`, formData, {
+    ...options,
     headers: { 'Content-Type': 'multipart/form-data' },
   })
   return data
