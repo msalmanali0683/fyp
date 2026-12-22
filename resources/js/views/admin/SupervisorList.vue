@@ -79,7 +79,7 @@
       </div>
     </AppCard>
 
-    <DataTable title="All Supervisors" :columns="columns" :rows="supervisors" :mobile-card-view="true">
+    <DataTable title="All Supervisors" :columns="columns" :rows="supervisors" :mobile-card-view="true" :loading="listLoading" :error="listError" @retry="loadSupervisors">
       <template #cell-name="{ row }">
         <div class="avatar-cell">
           <img :src="avatarUrl(row.name)" :alt="row.name" />
@@ -311,8 +311,21 @@ const buildParams = () => {
   return params
 }
 
+const listLoading = ref(false)
+const listError = ref('')
+
 const loadSupervisors = async () => {
-  const res = await fetchSupervisorOverview(buildParams())
+  listLoading.value = true
+  listError.value = ''
+  let res
+  try {
+    res = await fetchSupervisorOverview(buildParams())
+  } catch (err) {
+    listError.value = err?.response?.data?.message || 'Could not load the supervisors.'
+    return
+  } finally {
+    listLoading.value = false
+  }
   let rows = res.data || []
 
   if (filters.quick === 'has_projects') {

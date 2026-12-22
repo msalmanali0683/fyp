@@ -331,7 +331,10 @@ router.beforeEach(async (to, from, next) => {
   const home = () => authStore.resolveHomeRoute()
 
   if (to.meta.requiresAuth && !authStore.isAuthenticated) {
-    return next({ name: 'login', query: { redirect: to.fullPath } })
+    return next({
+      name: 'login',
+      query: { redirect: to.fullPath, ...(authStore.sessionExpired ? { expired: '1' } : {}) },
+    })
   }
 
   if (to.meta.guest && authStore.isAuthenticated) {

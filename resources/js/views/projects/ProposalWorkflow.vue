@@ -1607,6 +1607,8 @@ import DeadlineBadge from '@/components/ui/DeadlineBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { confirmDialog } from '@/composables/useConfirm'
 import { toast } from '@/composables/useToast'
+import { useDraft } from '@/composables/useDraft'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { useWorkflowNotifications } from '@/composables/useWorkflowNotifications'
 import {
   fetchProjects,
@@ -1727,6 +1729,49 @@ const proposalFileInput = ref(null)
 const revisionFile = ref(null)
 const revisionFileName = ref('')
 const revisionFileInput = ref(null)
+
+// Evaluator answers are long to type: keep a local draft so an expired session,
+// a reload or an accidental navigation doesn't lose them.
+const answersEmpty = (data) =>
+  !String(data?.comments || '').trim()
+  && !Object.values(data?.answers || {}).some((a) => String(a?.marks ?? '') !== '' || String(a?.comment || '').trim())
+const draftKey = (kind) => () => {
+  const userId = authStore.user?.id
+  const projectId = project.value?.id
+  return userId && projectId ? `${kind}:${userId}:${projectId}:${reviewPhaseForQuestions.value}` : null
+}
+const evaluatorDraft = useDraft({
+  key: draftKey('eval'),
+  read: () => ({ answers: evaluatorAnswers.value, comments: evaluatorComments.value }),
+  write: (data) => {
+    evaluatorAnswers.value = data.answers || {}
+    evaluatorComments.value = data.comments || ''
+  },
+  isEmpty: answersEmpty,
+})
+const officeEvaluatorDraft = useDraft({
+  key: draftKey('eval-office'),
+  read: () => ({
+    evaluatorId: officeEvaluatorId.value,
+    answers: officeEvaluatorAnswers.value,
+    comments: officeEvaluatorComments.value,
+  }),
+  write: (data) => {
+    // Only bring the draft back for the evaluator it was typed for.
+    if (data.evaluatorId && Number(data.evaluatorId) !== Number(officeEvaluatorId.value)) return
+    officeEvaluatorAnswers.value = data.answers || {}
+    officeEvaluatorComments.value = data.comments || ''
+  },
+  isEmpty: answersEmpty,
+})
+
+// Evaluator answers are kept as drafts, so only warn about the other typed text.
+useUnsavedChanges(() =>
+  Boolean(String(committeeComments.value || '').trim())
+  || Boolean(String(headComments.value || '').trim())
+  || Boolean(feedbackModal.show && String(feedbackModal.comments || '').trim())
+  || Boolean(!project.value && (String(form.title || '').trim() || String(form.description || '').trim()))
+)
 
 const form = reactive({
   title: '',
@@ -2340,6 +2385,20 @@ const loadEvaluationQuestions = async () => {
 
   evaluatorAnswers.value = {}
   officeEvaluatorAnswers.value = {}
+
+  // Bring back anything typed earlier but not submitted (reload, expired session…).
+  const knownIds = new Set(evaluationQuestions.value.map((q) => String(q.id)))
+  const keepKnown = (answers) => Object.fromEntries(Object.entries(answers || {}).filter(([id]) => knownIds.has(String(id))))
+  const selfRestoredAt = evaluatorDraft.restore()
+  const officeRestoredAt = officeEvaluatorDraft.restore()
+  const restoredAt = selfRestoredAt || officeRestoredAt
+  evaluatorAnswers.value = keepKnown(evaluatorAnswers.value)
+  officeEvaluatorAnswers.value = keepKnown(officeEvaluatorAnswers.value)
+  const hasRestored = !answersEmpty({ answers: evaluatorAnswers.value, comments: evaluatorComments.value })
+    || !answersEmpty({ answers: officeEvaluatorAnswers.value, comments: officeEvaluatorComments.value })
+  if (restoredAt && hasRestored) {
+    toast.info(`Restored your unsubmitted evaluation from ${restoredAt.toLocaleString()}.`, { delay: 7000 })
+  }
 }
 
 const loadEligibleMembersForProject = async () => {
@@ -2991,6 +3050,7 @@ const submitPhaseEvaluatorDecision = async (decision) => {
   try {
     const res = await phaseEvaluatorReview(project.value.id, phase, { decision, comments, answers })
     project.value = res.data
+    evaluatorDraft.clear()
     evaluatorComments.value = ''
     evaluatorAnswers.value = {}
   } catch (err) {
@@ -3028,6 +3088,7 @@ const submitPhaseOfficeEvaluatorDecision = async (decision) => {
       answers,
     })
     project.value = res.data
+    officeEvaluatorDraft.clear()
     officeEvaluatorComments.value = ''
     officeEvaluatorAnswers.value = {}
     syncOfficeEvaluatorSelection()
@@ -3261,6 +3322,7 @@ const submitEvaluatorDecision = async (decision) => {
       answers,
     })
     project.value = res.data
+    evaluatorDraft.clear()
     evaluatorComments.value = ''
     evaluatorAnswers.value = {}
   } catch (err) {
@@ -3296,6 +3358,7 @@ const submitOfficeEvaluatorDecision = async (decision) => {
       answers,
     })
     project.value = res.data
+    officeEvaluatorDraft.clear()
     officeEvaluatorComments.value = ''
     officeEvaluatorAnswers.value = {}
     syncOfficeEvaluatorSelection()

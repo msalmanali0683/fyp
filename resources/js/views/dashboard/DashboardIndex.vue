@@ -11,6 +11,19 @@
     </div>
 
     <template v-else>
+      <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-3 small text-muted">
+        <span v-if="lastUpdated">Updated {{ lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}</span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="refreshing" @click="refresh()">
+          <span v-if="refreshing" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+          <i v-else class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Refresh
+        </button>
+      </div>
+
+      <div v-if="failed.length" class="alert alert-warning d-flex align-items-center justify-content-between gap-3" role="alert">
+        <span>Some dashboard data couldn't be loaded: {{ failedLabels }}. The rest of the page is up to date.</span>
+        <button type="button" class="btn btn-sm btn-outline-warning" :disabled="refreshing" @click="refresh([...failed])">Retry</button>
+      </div>
+
       <NextActionsCard :actions="nextActions" />
       <RoleSummaryWidgets :widgets="roleWidgets" />
 
@@ -68,6 +81,9 @@
             subtitle="Latest FYP projects"
             :columns="tableColumns"
             :rows="tableRows"
+            :loading="refreshing && failed.includes('projects')"
+            :error="failed.includes('projects') ? 'Recent projects could not be loaded.' : ''"
+            @retry="refresh(['projects'])"
           >
             <template #cell-student="{ row }">
               <div class="avatar-cell">
@@ -266,22 +282,49 @@ const statusVariant = (status) => ({
   suspended: 'danger',
 }[status] || 'secondary')
 
+// Each part loads on its own: one failing request must not blank the whole page.
+const SECTIONS = {
+  stats: { label: 'statistics', fetch: fetchDashboardStats, apply: (res) => { statsData.value = res.data || {} } },
+  charts: { label: 'charts', fetch: fetchDashboardCharts, apply: (res) => { chartsData.value = res.data || {} } },
+  projects: { label: 'recent projects', fetch: fetchRecentProjects, apply: (res) => { recentProjects.value = res.data || [] } },
+  actions: { label: 'next actions', fetch: fetchDashboardNextActions, apply: (res) => { nextActions.value = res.data?.actions || [] } },
+  widgets: { label: 'summary widgets', fetch: fetchDashboardRoleWidgets, apply: (res) => { roleWidgets.value = res.data?.widgets || [] } },
+}
+
+const failed = ref([])
+const refreshing = ref(false)
+const lastUpdated = ref(null)
+
+const failedLabels = computed(() => failed.value.map((key) => SECTIONS[key].label).join(', '))
+
+const loadSections = async (keys = Object.keys(SECTIONS)) => {
+  const results = await Promise.allSettled(keys.map((key) => SECTIONS[key].fetch()))
+  const stillFailing = failed.value.filter((key) => !keys.includes(key))
+  results.forEach((result, index) => {
+    const key = keys[index]
+    if (result.status === 'fulfilled') {
+      SECTIONS[key].apply(result.value)
+    } else {
+      stillFailing.push(key)
+    }
+  })
+  failed.value = stillFailing
+  lastUpdated.value = new Date()
+}
+
+const refresh = async (keys) => {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    await loadSections(keys)
+  } finally {
+    refreshing.value = false
+  }
+}
+
 onMounted(async () => {
   try {
-    const requests = [
-      fetchDashboardStats(),
-      fetchDashboardCharts(),
-      fetchRecentProjects(),
-      fetchDashboardNextActions(),
-      fetchDashboardRoleWidgets(),
-    ]
-
-    const [statsRes, chartsRes, projectsRes, actionsRes, widgetsRes] = await Promise.all(requests)
-    statsData.value = statsRes.data
-    chartsData.value = chartsRes.data
-    recentProjects.value = projectsRes.data
-    nextActions.value = actionsRes.data?.actions || []
-    roleWidgets.value = widgetsRes.data?.widgets || []
+    await loadSections()
   } finally {
     loading.value = false
   }

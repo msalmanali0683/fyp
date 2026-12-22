@@ -4,6 +4,7 @@ import { login as loginApi, logout as logoutApi, fetchUser } from '@/api/auth'
 import { csrf } from '@/api/axios'
 import router from '@/router'
 import { USER_MANAGEMENT_ROLES } from '@/utils/roles'
+import { clearAllDrafts } from '@/composables/useDraft'
 
 const PROJECT_ACCESS_ROLES = ['supervisor', 'admin', 'evaluator', 'fyp-committee-member', 'fyp-committee-head']
 
@@ -37,6 +38,8 @@ export const useAuthStore = defineStore('auth', () => {
   const isGlobalAdmin = ref(false)
   const loading = ref(false)
   const initialized = ref(false)
+  // True after the server signed us out (expired session) until the next login.
+  const sessionExpired = ref(false)
 
   const isAuthenticated = computed(() => !!user.value)
   const roles = computed(() => user.value?.roles || [])
@@ -207,6 +210,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const response = await loginApi(credentials)
       applyAuthPayload(response.data)
+      sessionExpired.value = false
       return response
     } finally {
       loading.value = false
@@ -220,16 +224,28 @@ export const useAuthStore = defineStore('auth', () => {
       user.value = null
       accessiblePrograms.value = []
       isGlobalAdmin.value = false
+      // A deliberate sign-out: don't leave typed drafts for the next person on this PC.
+      clearAllDrafts()
       router.push({ name: 'login' })
     }
   }
 
+  // The server said we're no longer signed in (session expired). Send the user
+  // to the login page and bring them back to the same page afterwards; forms
+  // that use useDraft keep what was typed.
   window.addEventListener('auth:logout', () => {
+    const wasSignedIn = Boolean(user.value)
+    if (wasSignedIn) sessionExpired.value = true
     user.value = null
     accessiblePrograms.value = []
     isGlobalAdmin.value = false
-    if (router.currentRoute.value.meta.requiresAuth) {
-      router.push({ name: 'login' })
+    const current = router.currentRoute.value
+    if (current.meta.requiresAuth) {
+      router.push({
+        name: 'login',
+        // Several requests can fail at once; every redirect must carry the same notice.
+        query: { redirect: current.fullPath, ...(sessionExpired.value ? { expired: '1' } : {}) },
+      })
     }
   })
 
@@ -240,6 +256,7 @@ export const useAuthStore = defineStore('auth', () => {
     primaryProgramName,
     loading,
     initialized,
+    sessionExpired,
     isAuthenticated,
     roles,
     permissions,
