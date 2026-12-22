@@ -61,6 +61,22 @@ class PhaseTemplateTest extends TestCase
         ])->assertStatus(422);
     }
 
+    public function test_file_content_must_match_its_extension(): void
+    {
+        $admin = User::factory()->create(['status' => 'active']);
+        $admin->assignRole('admin');
+        Sanctum::actingAs($admin);
+
+        $this->postJson('/api/phase-templates', [
+            'phase' => 'proposal',
+            'title' => 'Disguised',
+            // A real (non-fake) upload, so the content is actually sniffed.
+            'file' => $this->realUpload('template.pdf', '<html><body><script>alert(1)</script></body></html>'),
+        ])->assertStatus(422);
+
+        $this->assertDatabaseMissing('phase_templates', ['title' => 'Disguised']);
+    }
+
     public function test_only_pdf_and_word_files_are_allowed(): void
     {
         $admin = User::factory()->create(['status' => 'active']);
@@ -143,5 +159,13 @@ class PhaseTemplateTest extends TestCase
             'phase' => 'proposal',
             'file' => UploadedFile::fake()->create('template.pdf', 100, 'application/pdf'),
         ])->assertStatus(422);
+    }
+
+    private function realUpload(string $name, string $content): UploadedFile
+    {
+        $path = tempnam(sys_get_temp_dir(), 'upl');
+        file_put_contents($path, $content);
+
+        return new UploadedFile($path, $name, null, null, true);
     }
 }

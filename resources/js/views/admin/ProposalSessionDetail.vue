@@ -383,9 +383,14 @@
         </div>
         <div class="modal-body">
           <div v-if="studentImportResultMessage" class="alert alert-info py-2">{{ studentImportResultMessage }}</div>
-          <p class="small text-muted mb-3">
-            Passwords are taken from the Password column in your Excel file.
-          </p>
+          <div v-if="studentImportCreated.some((r) => r.temporary_password)" class="alert alert-warning py-2 d-flex flex-wrap align-items-center gap-2">
+            <span class="small flex-grow-1">
+              New accounts got a random temporary password. It is shown only now; download it and share it with each person.
+            </span>
+            <button type="button" class="btn btn-sm btn-warning" @click="downloadCredentialsCsv(studentImportCreated, 'student-credentials.csv')">
+              Download credentials (CSV)
+            </button>
+          </div>
 
           <div v-if="studentImportCreated.length" class="mb-4">
             <h6 class="mb-2">Created ({{ studentImportCreated.length }})</h6>
@@ -396,6 +401,7 @@
                     <th>SAP ID</th>
                     <th>Name</th>
                     <th>Email</th>
+                    <th>Temporary Password</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -403,6 +409,10 @@
                     <td>{{ item.sap_id }}</td>
                     <td>{{ item.name }}</td>
                     <td>{{ item.email }}</td>
+                    <td>
+                      <code v-if="item.temporary_password">{{ item.temporary_password }}</code>
+                      <span v-else class="text-muted small">From sheet</span>
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -491,6 +501,7 @@
 </template>
 
 <script setup>
+import { downloadCredentialsCsv } from '@/utils/credentials'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/components/ui/PageHeader.vue'

@@ -209,6 +209,7 @@
 </template>
 
 <script setup>
+import { avatarDataUrl } from '@/utils/avatar'
 import { computed, onMounted, reactive, ref } from 'vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
@@ -284,7 +285,7 @@ const totals = computed(() =>
 )
 
 const avatarUrl = (name) =>
-  `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=7367f0&color=fff`
+  avatarDataUrl(name)
 
 const capacitySummary = (row) => {
   const parts = [

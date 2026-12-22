@@ -15,6 +15,13 @@ class PhaseTemplateService
 {
     protected const ALLOWED_EXTENSIONS = ['pdf', 'doc', 'docx'];
 
+    /** Content types (sniffed from the file itself) accepted per extension. */
+    protected const ALLOWED_MIME_TYPES = [
+        'pdf' => ['application/pdf'],
+        'doc' => ['application/msword', 'application/CDFV2', 'application/x-ole-storage', 'application/vnd.ms-office'],
+        'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'],
+    ];
+
     public function disk(): string
     {
         return config('fyp.template_disk', 'public');
@@ -108,6 +115,13 @@ class PhaseTemplateService
         if (! in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
             throw ValidationException::withMessages([
                 'file' => ['Only PDF and Word (doc/docx) files are allowed.'],
+            ]);
+        }
+
+        // The extension is chosen by the uploader; check the content matches.
+        if (! in_array($file->getMimeType(), self::ALLOWED_MIME_TYPES[$extension], true)) {
+            throw ValidationException::withMessages([
+                'file' => ['The file content does not match its .'.$extension.' extension. Upload a real PDF or Word document.'],
             ]);
         }
 

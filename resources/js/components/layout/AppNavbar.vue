@@ -103,6 +103,7 @@
 </template>
 
 <script setup>
+import { avatarDataUrl } from '@/utils/avatar'
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
@@ -121,7 +122,7 @@ const authStore = useAuthStore()
 const notificationStore = useNotificationStore()
 
 const avatarUrl = computed(() =>
-  `https://ui-avatars.com/api/?name=${encodeURIComponent(authStore.user?.name || 'User')}&background=7367f0&color=fff`
+  avatarDataUrl(authStore.user?.name || 'User')
 )
 
 const roleLabel = computed(() => {

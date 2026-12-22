@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Program;
 use App\Models\User;
-use App\Services\FacultyImportService;
 use Database\Seeders\DepartmentProgramSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -58,7 +57,13 @@ class FacultyImportTest extends TestCase
         $this->assertNotNull($user);
         $this->assertSame('FAC-101', $user->registration_no);
         $this->assertTrue($user->hasRole('faculty'));
-        $this->assertTrue(password_verify(FacultyImportService::DEFAULT_PASSWORD, $user->password));
+
+        // A random per-account password, returned once, never a shared default.
+        $temporary = $response->json('data.created.0.temporary_password');
+        $this->assertIsString($temporary);
+        $this->assertGreaterThanOrEqual(12, strlen($temporary));
+        $this->assertTrue(password_verify($temporary, $user->password));
+        $this->assertFalse(password_verify('password', $user->password));
     }
 
     public function test_import_reports_duplicate_email_without_creating_user(): void

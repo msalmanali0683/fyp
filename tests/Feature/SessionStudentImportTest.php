@@ -229,6 +229,41 @@ class SessionStudentImportTest extends TestCase
         $this->assertSame('FA26', $existing->session);
     }
 
+    public function test_import_without_password_column_generates_one_time_passwords(): void
+    {
+        $admin = User::factory()->create(['status' => 'active']);
+        $admin->assignRole('admin');
+        $session = $this->makeOpenSession();
+        Sanctum::actingAs($admin);
+
+        $existing = User::factory()->create([
+            'email' => 'existing.student@fyp.com',
+            'registration_no' => 'SP26-301',
+            'password' => bcrypt('Keep@Me123'),
+            'status' => 'active',
+            'program_id' => $session->program_id,
+        ]);
+        $existing->assignRole('student');
+
+        $response = $this->postJson("/api/proposal-sessions/{$session->id}/students/import", [
+            'file' => $this->makeStudentSpreadsheet([
+                ['SAP ID', 'Name', 'Email'],
+                ['SP26-300', 'New Student', 'new.student@fyp.com'],
+                ['SP26-301', 'Existing Student', 'existing.student@fyp.com'],
+            ]),
+        ])->assertOk()
+            ->assertJsonPath('data.created_count', 1)
+            ->assertJsonPath('data.updated_count', 1);
+
+        $temporary = $response->json('data.created.0.temporary_password');
+        $this->assertIsString($temporary);
+        $this->assertTrue(password_verify($temporary, User::where('email', 'new.student@fyp.com')->value('password')));
+
+        // A blank password keeps the existing student's current one.
+        $this->assertArrayNotHasKey('temporary_password', $response->json('data.updated.0'));
+        $this->assertTrue(password_verify('Keep@Me123', $existing->fresh()->password));
+    }
+
     public function test_admin_can_download_student_import_template(): void
     {
         $admin = User::factory()->create(['status' => 'active']);
