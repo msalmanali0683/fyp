@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\TemporaryPassword;
 use App\Models\Program;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -15,8 +16,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FacultyImportService
 {
-    public const DEFAULT_PASSWORD = 'password';
-
     /**
      * @return array{
      *     created_count: int,
@@ -80,11 +79,15 @@ class FacultyImportService
                 continue;
             }
 
+            // Each account gets its own random password, shown once to the
+            // importing admin (never a shared default).
+            $password = TemporaryPassword::generate();
+
             $user = User::create([
                 'name' => $payload['name'],
                 'email' => $payload['email'],
                 'registration_no' => $payload['registration_no'],
-                'password' => Hash::make(self::DEFAULT_PASSWORD),
+                'password' => Hash::make($password),
                 'status' => 'active',
             ]);
 
@@ -101,6 +104,7 @@ class FacultyImportService
                 'name' => $user->name,
                 'email' => $user->email,
                 'sap_id' => $user->registration_no,
+                'temporary_password' => $password,
             ];
         }
 

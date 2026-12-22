@@ -150,6 +150,7 @@
 </template>
 
 <script setup>
+import { avatarDataUrl } from '@/utils/avatar'
 import { onMounted, reactive, ref, computed } from 'vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
@@ -205,7 +206,7 @@ const columns = [
 ]
 
 const avatarUrl = (name) =>
-  `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=7367f0&color=fff`
+  avatarDataUrl(name)
 
 const statusVariant = (status) => ({
   active: 'success',

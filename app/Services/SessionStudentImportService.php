@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\TemporaryPassword;
 use App\Models\Program;
 use App\Models\ProposalSession;
 use App\Models\User;
@@ -57,10 +58,10 @@ class SessionStudentImportService
         $headerRow = array_shift($rows);
         $columnMap = $this->mapHeaders($headerRow);
 
-        foreach (['sap_id', 'name', 'email', 'password'] as $requiredColumn) {
+        foreach (['sap_id', 'name', 'email'] as $requiredColumn) {
             if (! array_key_exists($requiredColumn, $columnMap)) {
                 throw ValidationException::withMessages([
-                    'file' => ['The sheet must include SAP ID, Name, Email, and Password columns.'],
+                    'file' => ['The sheet must include SAP ID, Name and Email columns.'],
                 ]);
             }
         }
@@ -81,7 +82,11 @@ class SessionStudentImportService
                 'registration_no' => $this->cellValue($row, $columnMap['sap_id']),
                 'name' => $this->cellValue($row, $columnMap['name']),
                 'email' => strtolower($this->cellValue($row, $columnMap['email'])),
-                'password' => $this->cellValue($row, $columnMap['password']),
+                // Optional: a blank cell means "generate one" for new students
+                // and "keep the current password" for existing ones.
+                'password' => array_key_exists('password', $columnMap)
+                    ? $this->cellValue($row, $columnMap['password'])
+                    : '',
                 'phone' => array_key_exists('phone', $columnMap)
                     ? $this->cellValue($row, $columnMap['phone'])
                     : null,
@@ -106,7 +111,7 @@ class SessionStudentImportService
                 'registration_no' => ['required', 'string', 'max:50'],
                 'name' => ['required', 'string', 'max:255'],
                 'email' => ['required', 'email', 'max:255'],
-                'password' => ['required', 'string', Password::defaults()],
+                'password' => ['nullable', 'string', Password::defaults()],
                 'phone' => ['nullable', 'string', 'max:20'],
                 'father_name' => ['nullable', 'string', 'max:255'],
             ]);
@@ -137,8 +142,16 @@ class SessionStudentImportService
                 'sap_id' => $payload['registration_no'],
             ];
 
+            if ($result['temporary_password']) {
+                $entry['temporary_password'] = $result['temporary_password'];
+            }
+
+            $result = $result['status'];
+
             if ($result === 'created') {
                 $created[] = $entry;
+            } elseif ($result === 'skipped') {
+                $skipped[] = $entry;
             } else {
                 $updated[] = $entry;
             }
@@ -162,8 +175,8 @@ class SessionStudentImportService
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Students');
         $sheet->fromArray([
-            ['SAP ID', 'Name', 'Email', 'Password', 'Phone', 'Father Name'],
-            ['SP26-001', 'Example Student', 'student.example@fyp.com', 'Student@123', '03001234567', 'Example Father'],
+            ['SAP ID', 'Name', 'Email', 'Phone', 'Father Name'],
+            ['SP26-001', 'Example Student', 'student.example@fyp.com', '03001234567', 'Example Father'],
         ]);
 
         foreach (range('A', 'F') as $column) {
@@ -203,7 +216,7 @@ class SessionStudentImportService
         }
     }
 
-    protected function upsertStudent(array $payload, Program $program, ProposalSession $session): string
+    protected function upsertStudent(array $payload, Program $program, ProposalSession $session): array
     {
         $existingByEmail = User::query()->where('email', $payload['email'])->first();
         $existingByReg = User::query()->where('registration_no', $payload['registration_no'])->first();
@@ -231,14 +244,14 @@ class SessionStudentImportService
             }
 
             if ($this->hasClearedProposalPhase($existing)) {
-                return 'skipped';
+                return ['status' => 'skipped', 'temporary_password' => null];
             }
 
             $existing->update([
                 'name' => $payload['name'],
                 'email' => $payload['email'],
                 'registration_no' => $payload['registration_no'],
-                'password' => Hash::make($payload['password']),
+                'password' => $payload['password'] !== '' ? Hash::make($payload['password']) : $existing->password,
                 'phone' => $payload['phone'] ?: $existing->phone,
                 'father_name' => $payload['father_name'] ?: $existing->father_name,
                 'status' => 'active',
@@ -252,14 +265,16 @@ class SessionStudentImportService
 
             $this->programScope->assignUserProgram($existing, $program);
 
-            return 'updated';
+            return ['status' => 'updated', 'temporary_password' => null];
         }
+
+        $generated = $payload['password'] === '' ? TemporaryPassword::generate() : null;
 
         $user = User::create([
             'name' => $payload['name'],
             'email' => $payload['email'],
             'registration_no' => $payload['registration_no'],
-            'password' => Hash::make($payload['password']),
+            'password' => Hash::make($generated ?? $payload['password']),
             'phone' => $payload['phone'] ?: null,
             'father_name' => $payload['father_name'] ?: null,
             'status' => 'active',
@@ -274,7 +289,7 @@ class SessionStudentImportService
         $user->assignRole('student');
         $this->programScope->assignUserProgram($user, $program);
 
-        return 'created';
+        return ['status' => 'created', 'temporary_password' => $generated];
     }
 
     /**

@@ -94,6 +94,7 @@
 </template>
 
 <script setup>
+import { avatarDataUrl } from '@/utils/avatar'
 import { computed, onMounted, ref } from 'vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import StatCard from '@/components/ui/StatCard.vue'
@@ -130,7 +131,7 @@ const groupMembers = computed(() => {
   if (!project) return []
 
   const avatarFor = (name) =>
-    `https://ui-avatars.com/api/?name=${encodeURIComponent(name || 'U')}&background=7367f0&color=fff`
+    avatarDataUrl(name || 'U')
 
   const activeMembers = (project.members || [])
     .filter((member) => member.status === 'active' && member.user)
@@ -253,7 +254,7 @@ const tableRows = computed(() =>
     title: project.title,
     student: project.student?.name || 'Unknown',
     email: project.student?.email || '',
-    avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(project.student?.name || 'U')}&background=7367f0&color=fff`,
+    avatar: avatarDataUrl(project.student?.name || 'U'),
     current_phase_label: project.current_phase_label,
     status: project.status,
   }))

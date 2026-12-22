@@ -184,7 +184,7 @@
           <button type="button" class="btn-close" @click="closeImportModal"></button>
         </div>
         <div class="modal-body">
-          <p class="text-muted small">Assign imported faculty to a program. Default password: <strong>password</strong></p>
+          <p class="text-muted small">Assign imported faculty to a program. Each new account gets its own random password, shown after the import.</p>
           <label class="form-label">Program</label>
           <select v-model="importProgramId" class="form-select" required>
             <option :value="null">Select program</option>
@@ -212,9 +212,14 @@
         </div>
         <div class="modal-body">
           <div v-if="importResultMessage" class="alert alert-info py-2">{{ importResultMessage }}</div>
-          <p class="small text-muted mb-3">
-            Default password for imported faculty: <strong>password</strong>
-          </p>
+          <div v-if="importCreated.some((r) => r.temporary_password)" class="alert alert-warning py-2 d-flex flex-wrap align-items-center gap-2">
+            <span class="small flex-grow-1">
+              New accounts got a random temporary password. It is shown only now; download it and share it with each person.
+            </span>
+            <button type="button" class="btn btn-sm btn-warning" @click="downloadCredentialsCsv(importCreated, 'faculty-credentials.csv')">
+              Download credentials (CSV)
+            </button>
+          </div>
 
           <div v-if="importCreated.length" class="mb-4">
             <h6 class="mb-2">Imported ({{ importCreated.length }})</h6>
@@ -225,6 +230,7 @@
                     <th>SAP ID</th>
                     <th>Name</th>
                     <th>Email</th>
+                    <th>Temporary Password</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -232,6 +238,7 @@
                     <td>{{ item.sap_id }}</td>
                     <td>{{ item.name }}</td>
                     <td>{{ item.email }}</td>
+                    <td><code>{{ item.temporary_password }}</code></td>
                   </tr>
                 </tbody>
               </table>
@@ -273,6 +280,8 @@
 </template>
 
 <script setup>
+import { downloadCredentialsCsv } from '@/utils/credentials'
+import { avatarDataUrl } from '@/utils/avatar'
 import { onMounted, reactive, ref, computed } from 'vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import DataTable from '@/components/table/DataTable.vue'
@@ -343,7 +352,7 @@ const columns = [
 ]
 
 const avatarUrl = (name) =>
-  `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=7367f0&color=fff`
+  avatarDataUrl(name)
 
 const statusVariant = (status) => ({
   active: 'success',

@@ -57,7 +57,8 @@ class ProposalDocumentService
 
     protected function assertPdf(UploadedFile $file): void
     {
-        if ($file->getClientOriginalExtension() !== 'pdf' && $file->getMimeType() !== 'application/pdf') {
+        // Both the name and the sniffed content must say PDF.
+        if (strtolower($file->getClientOriginalExtension()) !== 'pdf' || $file->getMimeType() !== 'application/pdf') {
             throw ValidationException::withMessages([
                 'proposal_file' => ['Only PDF files are allowed.'],
             ]);
