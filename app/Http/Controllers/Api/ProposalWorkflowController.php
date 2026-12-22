@@ -81,7 +81,19 @@ class ProposalWorkflowController extends Controller
             }
         }
 
-        $validated = $request->validate($rules);
+        $phaseLabels = ['proposal' => 'Proposal', 'phase_1' => 'Phase-1', 'phase_2' => 'Phase-2'];
+        $attributes = [
+            'min_members' => 'minimum members',
+            'max_members' => 'maximum members',
+            'min_evaluators' => 'minimum evaluators',
+            'max_evaluators' => 'maximum evaluators',
+        ];
+        foreach ($phaseLabels as $key => $label) {
+            $attributes["supervisor_limits.{$key}"] = "{$label} supervisor limit";
+            $attributes["evaluator_limits.{$key}"] = "{$label} evaluator limit";
+        }
+
+        $validated = $request->validate($rules, [], $attributes);
 
         $teamLimits = $this->settingsService->updateProposalTeamLimits($validated);
         $supervisorLimits = $this->settingsService->updateDefaultSupervisorLimits($validated['supervisor_limits']);
