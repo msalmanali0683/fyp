@@ -26,7 +26,7 @@ class RecordController extends Controller
             ->when($request->status, fn ($q) => $q->where('status', $request->status))
             ->when($request->category_id, fn ($q) => $q->where('category_id', $request->category_id))
             ->latest()
-            ->paginate($request->integer('per_page', 10));
+            ->paginate($this->perPage($request, 10));
 
         return $this->success([
             'records' => RecordResource::collection($records),

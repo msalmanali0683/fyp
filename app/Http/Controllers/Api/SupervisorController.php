@@ -108,7 +108,7 @@ class SupervisorController extends Controller
             ->where('supervisor_id', $user->id)
             ->with($projectRelations)
             ->latest('id')
-            ->paginate($request->integer('per_page', 20));
+            ->paginate($this->perPage($request, 20));
 
         return $this->success([
             'supervisor' => new SupervisorOverviewResource($user),

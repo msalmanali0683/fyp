@@ -55,7 +55,7 @@
                   type="text"
                   class="form-control"
                   required
-                  :disabled="editingRole?.name === 'fyp-committee-head'"
+                  :disabled="editingRole && isSystemRole(editingRole.name)"
                 />
               </div>
               <PermissionPicker

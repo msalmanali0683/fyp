@@ -270,7 +270,7 @@ class ProposalSessionController extends Controller
                     ->orWhereHas('memberProject', fn ($p) => $p->where('title', 'like', "%{$search}%"));
             }))
             ->orderBy('name')
-            ->paginate($request->integer('per_page', 20));
+            ->paginate($this->perPage($request, 20));
 
         return $this->success([
             'students' => UserResource::collection($students),

@@ -109,7 +109,7 @@ class ProjectController extends Controller
         $this->projectService->applyProjectFilters($query, $request, $user);
         $this->projectService->applyEvaluatorScopeFilter($query, $user, $evaluatorScope, $listContext);
 
-        $projects = $query->latest()->paginate($request->integer('per_page', 15));
+        $projects = $query->latest()->paginate($this->perPage($request, 15));
 
         return $this->success([
             'projects' => ProjectResource::collection($projects),

@@ -52,6 +52,10 @@ class RoleController extends Controller
             'permissions.*' => ['string', 'exists:permissions,name'],
         ]);
 
+        if ($validated['name'] !== $role->name && in_array($role->name, FypRoles::systemRoles(), true)) {
+            return $this->error('System roles cannot be renamed; only their permissions can change.', 422);
+        }
+
         $role->update(['name' => $validated['name']]);
         $role->syncPermissions($validated['permissions'] ?? []);
 
