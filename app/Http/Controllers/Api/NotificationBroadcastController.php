@@ -41,9 +41,12 @@ class NotificationBroadcastController extends Controller
             $this->programScope->scopeUsers($query, $user);
         }
 
+        // Total before the list limit, so "send to a role / everyone" can say how many people it reaches.
+        $total = (clone $query)->count();
         $users = $query->orderBy('name')->limit(200)->get(['id', 'name', 'email']);
 
         return $this->success([
+            'total' => $total,
             'users' => $users,
             'roles' => config('fyp.roles', []),
         ]);

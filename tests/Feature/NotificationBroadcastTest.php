@@ -88,6 +88,32 @@ class NotificationBroadcastTest extends TestCase
         $this->assertDatabaseMissing('notifications', ['user_id' => $faculty->id, 'title' => 'Reminder']);
     }
 
+    public function test_recipient_total_matches_who_a_role_broadcast_reaches(): void
+    {
+        $program = Program::where('code', 'CS')->firstOrFail();
+
+        $admin = User::factory()->create(['status' => 'active']);
+        $admin->assignRole('admin');
+
+        foreach (range(1, 3) as $i) {
+            User::factory()->create(['status' => 'active', 'program_id' => $program->id])->assignRole('student');
+        }
+        User::factory()->create(['status' => 'inactive', 'program_id' => $program->id])->assignRole('student');
+
+        Sanctum::actingAs($admin);
+
+        $this->getJson('/api/notifications/broadcast/recipients?role=student')
+            ->assertOk()
+            ->assertJsonPath('data.total', 3);
+
+        $this->postJson('/api/notifications/broadcast', [
+            'title' => 'Count check',
+            'message' => 'Hello.',
+            'recipient_mode' => 'role',
+            'role' => 'student',
+        ])->assertOk()->assertJsonPath('data.recipient_count', 3);
+    }
+
     public function test_unauthorized_user_cannot_broadcast(): void
     {
         $student = User::factory()->create(['status' => 'active']);

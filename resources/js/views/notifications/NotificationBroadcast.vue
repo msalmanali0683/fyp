@@ -95,8 +95,10 @@ import AppCard from '@/components/ui/AppCard.vue'
 import { fetchNotificationRecipients, broadcastNotification } from '@/api/notifications'
 import { toast } from '@/composables/useToast'
 import { formatApiError } from '@/utils/apiErrors'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 
 const router = useRouter()
+let sent = false
 
 const form = reactive({
   title: '',
@@ -164,10 +166,32 @@ const loadRoles = async () => {
   users.value = res.data.users || []
 }
 
+// Count who a role / "all" broadcast reaches, using the same scoping as the send.
+const countRecipients = async () => {
+  const params = form.recipient_mode === 'role' ? { role: form.role } : {}
+  const res = await fetchNotificationRecipients(params)
+  return Number(res.data?.total ?? res.data?.users?.length ?? 0)
+}
+
 const submit = async () => {
   formError.value = ''
   sending.value = true
   try {
+    if (form.recipient_mode !== 'users') {
+      const total = await countRecipients()
+      if (!total) {
+        formError.value = 'No active users match these recipients.'
+        return
+      }
+      const who = form.recipient_mode === 'all'
+        ? 'every active user you have access to'
+        : `everyone with the ${roles.value[form.role] || form.role} role`
+      const ok = window.confirm(
+        `Send "${form.title.trim()}" to ${total} user${total === 1 ? '' : 's'} (${who})?\n\nThis can't be undone.`
+      )
+      if (!ok) return
+    }
+
     const payload = {
       title: form.title,
       message: form.message,
@@ -179,6 +203,7 @@ const submit = async () => {
 
     const res = await broadcastNotification(payload)
     toast.success(res.message || 'Notification sent.')
+    sent = true
     router.push({ name: 'notifications' })
   } catch (err) {
     formError.value = formatApiError(err, 'Failed to send notification.')
@@ -186,6 +211,8 @@ const submit = async () => {
     sending.value = false
   }
 }
+
+useUnsavedChanges(() => !sent && Boolean(form.title.trim() || form.message.trim()))
 
 onMounted(loadRoles)
 </script>
