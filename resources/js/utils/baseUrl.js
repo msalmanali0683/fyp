@@ -42,3 +42,13 @@ export function storageUrl(pathOrUrl) {
 
   return `${getBaseUrl()}/storage/${String(relativePath).replace(/^\/+/, '')}`
 }
+
+/**
+ * Build a same-origin URL for an app route such as /files/project-phases/12
+ * (private files served after an access check).
+ */
+export function appUrl(path) {
+  if (!path) return null
+  if (/^https?:\/\//i.test(path)) return path
+  return `${getBaseUrl()}/${String(path).replace(/^\/+/, '')}`
+}

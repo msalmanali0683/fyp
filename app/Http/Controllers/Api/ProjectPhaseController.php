@@ -84,7 +84,7 @@ class ProjectPhaseController extends Controller
             return $this->error('This phase cannot be edited in its current workflow stage.', 422);
         }
 
-        $path = $validated['file']->store("projects/{$project->id}/phases/{$phase}", 'public');
+        $path = $validated['file']->store("projects/{$project->id}/phases/{$phase}", config('fyp.proposal.document_disk', 'local'));
 
         $projectPhase->update(['attachment' => $path]);
 

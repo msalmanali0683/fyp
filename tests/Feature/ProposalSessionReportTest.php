@@ -27,6 +27,7 @@ class ProposalSessionReportTest extends TestCase
         $this->seed(DepartmentProgramSeeder::class);
 
         Storage::fake('public');
+        Storage::fake('local');
     }
 
     public function test_admin_can_generate_session_repository_reports(): void
@@ -43,7 +44,7 @@ class ProposalSessionReportTest extends TestCase
         $this->assertDatabaseCount('proposal_session_reports', 3);
 
         foreach ($response->json('data.reports') as $report) {
-            Storage::disk('public')->assertExists(
+            Storage::disk('local')->assertExists(
                 ProposalSessionReport::find($report['id'])->file_path
             );
         }

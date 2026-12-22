@@ -173,7 +173,7 @@ class ProposalSessionController extends Controller
             return $this->error('Report not found for this session.', 404);
         }
 
-        $disk = Storage::disk('public');
+        $disk = Storage::disk(config('fyp.private_disk', 'local'));
 
         if (! $disk->exists($report->file_path)) {
             return $this->error('Report file is missing from the repository.', 404);

@@ -33,6 +33,7 @@ class PhaseCertificateTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         $this->seed(DepartmentProgramSeeder::class);
         Storage::fake('public');
+        Storage::fake('local');
 
         foreach (['proposal', 'phase_1', 'phase_2'] as $phase) {
             EvaluationQuestion::create([

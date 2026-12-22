@@ -237,12 +237,18 @@ return [
         'authority_permissions' => ['view activity logs'],
     ],
 
+    // Disk for private files (proposal documents, phase deliverables,
+    // session reports). Must not be web-reachable.
+    'private_disk' => env('FYP_PRIVATE_DISK', 'local'),
+
     'proposal' => [
         'min_members' => 3,
         'max_members' => 5,
         'min_evaluators' => 2,
         'max_evaluators' => 3,
-        'document_disk' => 'public',
+        // Student documents are private: served only through
+        // ProjectFileController after an access check, never /storage.
+        'document_disk' => env('FYP_PRIVATE_DISK', 'local'),
         'document_max_kb' => 10240,
         'settings_roles' => ['admin', 'fyp-committee-head'],
         'settings_permissions' => ['manage proposal settings'],

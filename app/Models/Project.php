@@ -220,7 +220,7 @@ class Project extends Model
             ->where('student_id', $studentId)
             ->get()
             ->each(function (self $project) {
-                Storage::disk(config('fyp.proposal.document_disk', 'public'))
+                Storage::disk(config('fyp.proposal.document_disk', 'local'))
                     ->deleteDirectory('proposals/'.$project->id);
 
                 $project->forceDelete();

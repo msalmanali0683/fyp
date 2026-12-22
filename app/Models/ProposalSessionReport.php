@@ -55,7 +55,7 @@ class ProposalSessionReport extends Model
 
     public function downloadUrl(): ?string
     {
-        if (! Storage::disk('public')->exists($this->file_path)) {
+        if (! Storage::disk(config('fyp.private_disk', 'local'))->exists($this->file_path)) {
             return null;
         }
 

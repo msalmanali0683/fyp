@@ -66,6 +66,7 @@ link() {
   git update-index --add --cacheinfo "120000,$blob,$1"
 }
 link storage/app/public "$PERSIST/public"
+link storage/app/private "$PERSIST/private"
 link storage/logs "$PERSIST/logs"
 
 if git diff --cached --quiet; then

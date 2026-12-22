@@ -677,7 +677,7 @@ class ProjectService
 
             ActivityLogService::log('delete', 'projects', "Deleted FYP project {$project->title}", $actor->id);
 
-            Storage::disk(config('fyp.proposal.document_disk', 'public'))
+            Storage::disk(config('fyp.proposal.document_disk', 'local'))
                 ->deleteDirectory('proposals/'.$project->id);
 
             $project->forceDelete();
@@ -702,7 +702,7 @@ class ProjectService
                 ->where('status', 'active')
                 ->update(['status' => 'removed']);
 
-            Storage::disk(config('fyp.proposal.document_disk', 'public'))
+            Storage::disk(config('fyp.proposal.document_disk', 'local'))
                 ->deleteDirectory('proposals/'.$project->id);
 
             $title = $project->title;

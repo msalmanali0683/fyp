@@ -28,6 +28,7 @@ class ProjectPhaseAttachmentTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         $this->seed(DepartmentProgramSeeder::class);
         Storage::fake('public');
+        Storage::fake('local');
     }
 
     public function test_project_leader_can_upload_phase_attachment(): void
@@ -68,6 +69,47 @@ class ProjectPhaseAttachmentTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('data.registration.session.can_edit_phase_deliverable', false);
+    }
+
+    public function test_uploaded_phase_file_is_private_and_served_to_the_team(): void
+    {
+        [$leader, $project, $member] = $this->makePhaseOneProject(withMember: true);
+
+        Sanctum::actingAs($leader);
+        $this->postJson("/api/projects/{$project->id}/phases/phase_1/attachment", [
+            'file' => UploadedFile::fake()->create('phase-1.pdf', 100, 'application/pdf'),
+        ])->assertOk()
+            ->assertJsonPath('data.attachment_url', '/files/project-phases/'.$project->phase('phase_1')->id);
+
+        $phase = $project->fresh()->phase('phase_1');
+        Storage::disk('local')->assertExists($phase->attachment);
+        Storage::disk('public')->assertMissing($phase->attachment);
+
+        $this->actingAs($member, 'web')
+            ->get("/files/project-phases/{$phase->id}")
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_private_phase_file_is_refused_to_guests_and_outsiders(): void
+    {
+        [$leader, $project] = $this->makePhaseOneProject();
+        $phase = $project->phase('phase_1');
+        $path = "projects/{$project->id}/phases/phase_1/file.pdf";
+        Storage::disk('local')->put($path, '%PDF-1.4 test');
+        $phase->update(['attachment' => $path]);
+
+        $this->get("/files/project-phases/{$phase->id}")->assertStatus(401);
+
+        $outsider = User::factory()->create([
+            'status' => 'active',
+            'program_id' => $project->program_id,
+        ]);
+        $outsider->assignRole('student');
+
+        $this->actingAs($outsider, 'web')
+            ->get("/files/project-phases/{$phase->id}")
+            ->assertForbidden();
     }
 
     protected function makePhaseOneProject(bool $withMember = false): array
