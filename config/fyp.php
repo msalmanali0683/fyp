@@ -212,6 +212,9 @@ return [
                 'reevaluate phase deliverable',
                 'manage phase templates',
                 'manage evaluation questions',
+                'manage workflow',
+                'change workflow stage',
+                'reopen session phase',
             ],
         ],
         [

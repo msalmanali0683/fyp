@@ -144,15 +144,23 @@
           <div class="workflow-card__body">
             <div class="workflow-stepper">
               <div
-                v-for="stage in phaseWorkflowStages"
+                v-for="(stage, index) in visibleStages(phaseWorkflowStages)"
                 :key="stage.key"
                 class="workflow-step"
                 :class="stepClass(stage.key)"
               >
-                <div class="workflow-step__circle">{{ stage.order }}</div>
+                <div class="workflow-step__circle">{{ index + 1 }}</div>
                 <div class="workflow-step__label">{{ stage.label }}</div>
               </div>
             </div>
+              <button
+                v-if="canChangeStage"
+                type="button"
+                class="btn btn-outline-secondary btn-sm mt-3"
+                @click="openStageModal"
+              >
+                <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i> Change stage
+              </button>
           </div>
         </div>
 
@@ -465,7 +473,7 @@
               </div>
               <div class="d-flex flex-wrap gap-2">
                 <button type="button" class="btn btn-success btn-sm" :disabled="saving" @click="phaseCommitteeFinalForward">
-                  Forward to Committee Head
+                  {{ headApprovalOn ? 'Forward to Committee Head' : 'Approve' }}
                 </button>
                 <button type="button" class="btn btn-warning btn-sm" :disabled="saving" @click="phaseCommitteeFinalReturn">
                   Return for Revision
@@ -585,15 +593,23 @@
         <div class="workflow-card__body">
           <div class="workflow-stepper">
             <div
-              v-for="stage in workflowStages"
+              v-for="(stage, index) in visibleStages(workflowStages)"
               :key="stage.key"
               class="workflow-step"
               :class="stepClass(stage.key)"
             >
-              <div class="workflow-step__circle">{{ stage.order }}</div>
+              <div class="workflow-step__circle">{{ index + 1 }}</div>
               <div class="workflow-step__label">{{ stage.label }}</div>
             </div>
           </div>
+            <button
+              v-if="canChangeStage"
+              type="button"
+              class="btn btn-outline-secondary btn-sm mt-3"
+              @click="openStageModal"
+            >
+              <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i> Change stage
+            </button>
         </div>
       </div>
 
@@ -1111,7 +1127,7 @@
             </div>
             <div class="d-flex flex-wrap gap-2">
               <button type="button" class="btn btn-success btn-sm" :disabled="saving" @click="committeeDecision(true)">
-                Forward to Committee Head
+                {{ headApprovalOn ? 'Forward to Committee Head' : 'Approve' }}
               </button>
               <button type="button" class="btn btn-warning btn-sm" :disabled="saving" @click="committeeDecision(false)">
                 Return for Revision
@@ -1552,6 +1568,57 @@
     </template>
 
     <AppModal
+      :open="stageModal.show"
+      title="Change stage"
+      :dirty="!!stageModal.stage || !!stageModal.reason.trim()"
+      :busy="stageModal.saving"
+      @close="stageModal.show = false"
+    >
+      <template #default="{ close }">
+        <form novalidate @submit.prevent="submitStageChange">
+          <div class="modal-body">
+            <p class="text-muted small">
+              Now at <strong>{{ currentStageLabel }}</strong>.
+              Moving the project skips the normal checks for that step. The team is told, and the reason is saved in the history.
+            </p>
+            <div v-if="stageErrors.message.value" class="alert alert-danger py-2" role="alert">{{ stageErrors.message.value }}</div>
+            <FormField id="stage-change-target" label="Move to" required :error="stageErrors.get('stage')" v-slot="f">
+              <select :id="f.id" v-bind="f.attrs" v-model="stageModal.stage" class="form-select" :class="f.inputClass">
+                <option value="" disabled>Choose a stage</option>
+                <option v-for="target in stageTargets" :key="target.key" :value="target.key">{{ target.label }}</option>
+              </select>
+            </FormField>
+            <FormField
+              id="stage-change-reason"
+              label="Reason"
+              required
+              :error="stageErrors.get('reason')"
+              :maxlength="1000"
+              :value="stageModal.reason"
+              show-count
+              v-slot="f"
+            >
+              <textarea
+                :id="f.id"
+                v-bind="f.attrs"
+                v-model="stageModal.reason"
+                class="form-control"
+                :class="f.inputClass"
+                rows="3"
+                maxlength="1000"
+                placeholder="Why is the stage being changed?"
+              ></textarea>
+            </FormField>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" :disabled="stageModal.saving" @click="close">Cancel</button>
+            <SubmitButton :loading="stageModal.saving" loading-text="Changing…">Change stage</SubmitButton>
+          </div>
+        </form>
+      </template>
+    </AppModal>
+
+    <AppModal
       :open="feedbackModal.show"
       title="Comments"
       :dirty="!!feedbackModal.comments?.trim()"
@@ -1604,6 +1671,10 @@
 
 <script setup>
 import AppModal from '@/components/ui/AppModal.vue'
+import FormField from '@/components/ui/FormField.vue'
+import SubmitButton from '@/components/ui/SubmitButton.vue'
+import { useFormErrors } from '@/composables/useFormErrors'
+import { changeProjectStage } from '@/api/proposals'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppCard from '@/components/ui/AppCard.vue'
@@ -2223,22 +2294,84 @@ const scOverallVariant = (status) => ({
   cancelled: 'secondary',
 }[status] || 'secondary')
 
+// Authority comes from the server (role or granted permission), not a role list here.
 const canCommitteeFinal = computed(() =>
-  project.value?.workflow_stage === 'committee_final' &&
-  authStore.roles.some((r) => ['admin', 'fyp-committee-member', 'fyp-committee-head'].includes(r))
+  project.value?.workflow_stage === 'committee_final' && !!project.value?.viewer_can_committee_final
 )
 
 const canCommitteeHeadAct = computed(() =>
-  project.value?.workflow_stage === 'committee_head_approval' &&
-  authStore.roles.includes('fyp-committee-head')
+  project.value?.workflow_stage === 'committee_head_approval' && !!project.value?.viewer_can_head_approve
 )
+
+// Steps this session has switched off for the project's current phase.
+const workflowStepsOn = computed(() => project.value?.workflow_steps || {})
+const headApprovalOn = computed(() => workflowStepsOn.value.head_approval !== false)
+
+const STAGE_STEP = {
+  committee_review: 'evaluation',
+  evaluators_assigned: 'evaluation',
+  evaluator_review: 'evaluation',
+  committee_final: 'committee_final',
+  committee_head_approval: 'head_approval',
+}
+
+// Hide stepper stages whose step is off. The proposal's supervisor acceptance always runs,
+// so "Supervisor Review" is only hidden for phase deliverables.
+const visibleStages = (stages) => {
+  const steps = workflowStepsOn.value
+  return (stages || []).filter((stage) => {
+    if (stage.key === currentDisplayStage.value) return true
+    const step = stage.key === 'supervisor_review' && showPhaseDeliverable.value ? 'supervisor' : STAGE_STEP[stage.key]
+    return !step || steps[step] !== false
+  })
+}
+
+// Manual stage change (Committee Head, or anyone given "change workflow stage").
+const stageTargets = computed(() => project.value?.stage_change_targets || [])
+const canChangeStage = computed(() => !!project.value?.viewer_can_change_stage && stageTargets.value.length > 0)
+const stageModal = reactive({ show: false, stage: '', reason: '', saving: false })
+const stageErrors = useFormErrors()
+
+const currentStageLabel = computed(() =>
+  activeWorkflowStages.value.find((stage) => stage.key === currentDisplayStage.value)?.label
+  || (project.value?.workflow_stage || '').replace(/_/g, ' ')
+)
+
+const openStageModal = () => {
+  stageModal.stage = ''
+  stageModal.reason = ''
+  stageErrors.reset()
+  stageModal.show = true
+}
+
+const submitStageChange = async () => {
+  stageErrors.reset()
+  if (!stageModal.stage) stageErrors.fields.stage = 'Choose the stage to move to.'
+  if (stageModal.reason.trim().length < 5) stageErrors.fields.reason = 'Give a reason of at least 5 characters.'
+  if (stageErrors.any()) return
+
+  stageModal.saving = true
+  try {
+    const res = await changeProjectStage(project.value.id, { stage: stageModal.stage, reason: stageModal.reason.trim() })
+    stageModal.show = false
+    stageModal.stage = ''
+    stageModal.reason = ''
+    toast.success(res.message || 'Stage changed.')
+    await loadProject()
+  } catch (err) {
+    stageErrors.capture(err, 'Could not change the stage.', ['stage', 'reason'])
+  } finally {
+    stageModal.saving = false
+  }
+}
 
 const canDecidePhaseRepeat = computed(() => !!project.value?.can_decide_phase_repeat)
 
 const committeeHeadWaitingBanner = computed(() =>
   project.value?.workflow_stage === 'committee_final' &&
-  authStore.roles.includes('fyp-committee-head') &&
-  !authStore.roles.some((role) => ['admin', 'fyp-committee-member'].includes(role))
+  headApprovalOn.value &&
+  !!project.value?.viewer_can_head_approve &&
+  !project.value?.viewer_can_committee_final
 )
 
 const canManageProjectTeam = computed(() => authStore.canManageProjectTeam)

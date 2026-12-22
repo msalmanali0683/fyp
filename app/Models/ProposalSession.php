@@ -32,6 +32,7 @@ class ProposalSession extends Model
         'lifecycle_phase',
         'created_by',
         'notes',
+        'workflow_config',
     ];
 
     protected function casts(): array
@@ -47,6 +48,7 @@ class ProposalSession extends Model
             'phase_2_initial_deadline' => 'datetime',
             'phase_2_final_lock_deadline' => 'datetime',
             'phase_2_completed_at' => 'datetime',
+            'workflow_config' => 'array',
         ];
     }
 

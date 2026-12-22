@@ -988,9 +988,12 @@ class ProposalSessionService
             'lifecycle_phase' => ProposalSession::LIFECYCLE_PROPOSAL_PHASE,
             'created_by' => $actor->id,
             'notes' => $data['notes'] ?? null,
+            // A new session starts from the Proposal Settings workflow defaults; later
+            // changes to the defaults don't reach sessions that already exist.
+            'workflow_config' => \App\Support\WorkflowSteps::defaults(),
         ]);
 
-        $carried = $this->phaseTransitionService->carryForwardPendingProposalProjects($session);
+        $carried =$this->phaseTransitionService->carryForwardPendingProposalProjects($session);
 
         if ($carried > 0) {
             ActivityLogService::log(

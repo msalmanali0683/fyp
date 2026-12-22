@@ -5,8 +5,10 @@ namespace App\Http\Resources;
 use App\Models\StudentTransferRequest;
 use App\Services\PhaseCertificateService;
 use App\Services\ProposalWorkflowService;
+use App\Services\WorkflowManagementService;
 use App\Support\FypPhases;
 use App\Support\FypProposal;
+use App\Support\WorkflowSteps;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -78,6 +80,17 @@ class ProjectResource extends JsonResource
             'workflow_stage_label' => $stageLabel,
             'display_stage' => $displayStage,
             'using_deliverable_workflow' => $usingDeliverableWorkflow,
+            // Steps switched on for this project's session and current phase, and what
+            // this viewer may do about them (head approval / committee final are now
+            // permission-based, not role-only).
+            'workflow_steps' => WorkflowSteps::forProject($this->resource),
+            'viewer_can_committee_final' => WorkflowSteps::canMakeCommitteeFinalDecision($user),
+            'viewer_can_head_approve' => WorkflowSteps::canGiveHeadApproval($user),
+            'viewer_can_change_stage' => WorkflowSteps::canChangeStage($user),
+            'stage_change_targets' => $this->when(
+                WorkflowSteps::canChangeStage($user),
+                fn () => app(WorkflowManagementService::class)->stageTargets($this->resource)
+            ),
             'viewer_is_project_leader' => $user ? (int) $this->student_id === (int) $user->id : false,
             'viewer_can_resubmit_proposal' => $user
                 && (int) $this->student_id === (int) $user->id

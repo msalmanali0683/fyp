@@ -1,6 +1,6 @@
 <template>
   <div>
-    <PageHeader title="Proposal Settings" subtitle="Team size and supervisor workload limits" breadcrumb="Proposal Settings" />
+    <PageHeader title="Proposal Settings" subtitle="Team size, workload limits, evaluator visibility and default workflow steps" breadcrumb="Proposal Settings" />
 
     <div v-if="loading" class="text-center py-5">
       <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading…</span></div>
@@ -111,6 +111,35 @@
           </form>
         </AppCard>
       </div>
+      <div class="col-12">
+        <AppCard
+          title="Default Workflow Steps"
+          subtitle="Review steps a new session starts with. Each session can change its own steps on its session page."
+        >
+          <div v-if="workflowError" class="alert alert-danger py-2" role="alert">{{ workflowError }}</div>
+          <div v-if="!workflowLoaded && !workflowError" class="text-muted small">Loading…</div>
+          <form v-else-if="workflowLoaded" novalidate @submit.prevent="saveWorkflowDefaultsAction">
+            <WorkflowStepsEditor
+              ref="workflowEditor"
+              v-model="workflowForm"
+              :steps="workflowSteps"
+              :disabled="!canManageWorkflowDefaults || workflowSaving"
+              id-prefix="default-wf"
+            />
+            <small class="text-muted d-block">
+              Changing these does not affect sessions that already exist.
+            </small>
+            <SectionActions
+              v-if="canManageWorkflowDefaults"
+              :dirty="workflowDirty"
+              :saving="workflowSaving"
+              :disabled="Boolean(savingKey) || workflowSaving || Boolean(workflowEditor?.hasErrors)"
+              label="Save Default Steps"
+              @discard="workflowForm = clone(workflowSaved)"
+            />
+          </form>
+        </AppCard>
+      </div>
     </div>
   </div>
 </template>
@@ -120,6 +149,8 @@ import { computed, defineComponent, h, onMounted, reactive, ref } from 'vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
+import WorkflowStepsEditor from '@/components/admin/WorkflowStepsEditor.vue'
+import { fetchWorkflowDefaults, saveWorkflowDefaults } from '@/api/proposalSessions'
 import { fetchProposalSettings, updateProposalSettings } from '@/api/proposals'
 import { formatApiError } from '@/utils/apiErrors'
 import { useFormErrors } from '@/composables/useFormErrors'
@@ -250,9 +281,56 @@ const isDirty = (section, phase) => {
   return JSON.stringify(sectionOf(form, section, phase)) !== JSON.stringify(sectionOf(saved.value, section, phase))
 }
 
+// Default workflow steps: their own endpoint, loaded and saved apart from the settings above.
+const workflowLoaded = ref(false)
+const workflowError = ref('')
+const workflowSaving = ref(false)
+const workflowSteps = ref([])
+const workflowSaved = ref({})
+const workflowForm = ref({})
+const workflowEditor = ref(null)
+const canManageWorkflowDefaults = ref(false)
+const workflowDirty = computed(
+  () => workflowLoaded.value && JSON.stringify(workflowForm.value) !== JSON.stringify(workflowSaved.value)
+)
+
+const applyWorkflow = (data) => {
+  workflowSteps.value = data.steps || workflowSteps.value
+  workflowSaved.value = clone(data.workflow || {})
+  workflowForm.value = clone(data.workflow || {})
+  if ('can_manage' in data) canManageWorkflowDefaults.value = !!data.can_manage
+}
+
+const loadWorkflowDefaults = async () => {
+  workflowError.value = ''
+  try {
+    const res = await fetchWorkflowDefaults()
+    applyWorkflow(res.data || {})
+    workflowLoaded.value = true
+  } catch (err) {
+    workflowError.value = formatApiError(err, 'Could not load the default workflow steps.')
+  }
+}
+
+const saveWorkflowDefaultsAction = async () => {
+  if (workflowSaving.value) return
+  workflowSaving.value = true
+  workflowError.value = ''
+  try {
+    const res = await saveWorkflowDefaults(workflowForm.value)
+    applyWorkflow(res.data || {})
+    toast.success(res.message || 'Default workflow steps saved.')
+  } catch (err) {
+    workflowError.value = formatApiError(err, 'Could not save the default workflow steps.')
+  } finally {
+    workflowSaving.value = false
+  }
+}
+
 const anyDirty = computed(() =>
   ['team', 'supervisor_limits', 'evaluator_limits'].some((s) => isDirty(s))
   || PHASES.some((p) => isDirty('visibility', p.key))
+  || workflowDirty.value
 )
 
 const copySection = (target, source, section, phase) => {
@@ -313,5 +391,8 @@ const saveSection = async (section, phase) => {
 
 useUnsavedChanges(() => anyDirty.value)
 
-onMounted(loadSettings)
+onMounted(() => {
+  loadSettings()
+  loadWorkflowDefaults()
+})
 </script>

@@ -398,7 +398,7 @@ class ProjectController extends Controller
         if ($user->hasAnyRole(config('fyp.dashboard_admin_roles', []))) {
             $options['committee_review'] = 'Committee review queue';
             $options['committee_final'] = 'Committee final queue';
-            if ($user->hasRole('fyp-committee-head')) {
+            if (\App\Support\WorkflowSteps::canGiveHeadApproval($user)) {
                 $options['committee_head'] = 'Committee head approval';
             }
         }
