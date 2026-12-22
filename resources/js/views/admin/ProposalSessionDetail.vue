@@ -360,14 +360,33 @@
               @change="handleStudentImportFile"
             />
 
-            <div v-if="sessionStudentsLoading" class="text-muted small">Loading students...</div>
-            <ul v-else-if="sessionStudents.length" class="list-group list-group-flush small">
-              <li v-for="student in sessionStudents" :key="student.id" class="list-group-item px-0">
-                {{ student.name }}
-                <span class="text-muted">· ID {{ student.id }} · {{ student.registration_no || student.email }}</span>
-              </li>
-            </ul>
-            <div v-else class="text-muted small">No students match this session code in the selected program.</div>
+            <div v-if="sessionStudentsError" class="alert alert-danger py-2 small d-flex align-items-center gap-2">
+              <span class="flex-grow-1">{{ sessionStudentsError }}</span>
+              <button type="button" class="btn btn-sm btn-outline-danger" @click="loadSessionStudents()">Retry</button>
+            </div>
+            <div v-if="sessionStudentsLoading && !sessionStudents.length" class="text-muted small">Loading students...</div>
+            <template v-else-if="sessionStudents.length">
+              <div class="text-muted small mb-1">
+                Showing {{ sessionStudents.length }} of {{ sessionStudentsTotal }} students
+              </div>
+              <ul class="list-group list-group-flush small">
+                <li v-for="student in sessionStudents" :key="student.id" class="list-group-item px-0">
+                  {{ student.name }}
+                  <span class="text-muted">· ID {{ student.id }} · {{ student.registration_no || student.email }}</span>
+                </li>
+              </ul>
+              <button
+                v-if="sessionStudents.length < sessionStudentsTotal"
+                type="button"
+                class="btn btn-sm btn-outline-secondary mt-2"
+                :disabled="sessionStudentsLoading"
+                @click="loadSessionStudents({ append: true })"
+              >
+                <span v-if="sessionStudentsLoading" class="spinner-border spinner-border-sm me-1"></span>
+                Load more
+              </button>
+            </template>
+            <div v-else-if="!sessionStudentsError" class="text-muted small">No students match this session code in the selected program.</div>
           </AppCard>
         </div>
       </div>
@@ -501,6 +520,7 @@
 </template>
 
 <script setup>
+import { fetchAllPages } from '@/utils/fetchAllPages'
 import { downloadCredentialsCsv } from '@/utils/credentials'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -548,6 +568,9 @@ const downloadingReportId = ref(null)
 const loadError = ref('')
 const formError = ref('')
 const sessionStudentsLoading = ref(false)
+const sessionStudentsError = ref('')
+const sessionStudentsTotal = ref(0)
+const sessionStudentsPage = ref(0)
 const extensionStudents = ref([])
 const extensionStudentsLoading = ref(false)
 const studentImportInput = ref(null)
@@ -706,8 +729,11 @@ const loadExtensionStudents = async () => {
 
   extensionStudentsLoading.value = true
   try {
-    const res = await fetchProposalSessionStudents(session.value.id, { per_page: 500 })
-    extensionStudents.value = res.data?.students || []
+    // The picker needs every student, not just the first page.
+    extensionStudents.value = await fetchAllPages(
+      (paging) => fetchProposalSessionStudents(session.value.id, paging),
+      (res) => res.data?.students || [],
+    )
   } catch {
     extensionStudents.value = []
   } finally {
@@ -715,14 +741,20 @@ const loadExtensionStudents = async () => {
   }
 }
 
-const loadSessionStudents = async () => {
+const loadSessionStudents = async ({ append = false } = {}) => {
   if (!session.value?.id) return
   sessionStudentsLoading.value = true
+  sessionStudentsError.value = ''
+  const page = append ? sessionStudentsPage.value + 1 : 1
   try {
-    const res = await fetchProposalSessionStudents(session.value.id, { per_page: 100 })
-    sessionStudents.value = res.data?.students || []
-  } catch {
-    sessionStudents.value = []
+    const res = await fetchProposalSessionStudents(session.value.id, { per_page: 100, page })
+    const rows = res.data?.students || []
+    sessionStudents.value = append ? [...sessionStudents.value, ...rows] : rows
+    sessionStudentsTotal.value = res.data?.meta?.total ?? sessionStudents.value.length
+    sessionStudentsPage.value = page
+  } catch (err) {
+    if (!append) sessionStudents.value = []
+    sessionStudentsError.value = formatApiError(err, 'Could not load the session students.')
   } finally {
     sessionStudentsLoading.value = false
   }

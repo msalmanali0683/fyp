@@ -63,7 +63,18 @@
       </div>
     </AppCard>
 
-    <DataTable title="All Faculty" :columns="columns" :rows="users" :mobile-card-view="true">
+    <DataTable
+      title="All Faculty"
+      :columns="columns"
+      :rows="users"
+      :mobile-card-view="true"
+      :loading="list.loading.value"
+      :error="list.error.value"
+      :pagination="list.meta"
+      @page-change="loadUsers"
+      @per-page-change="list.setPerPage"
+      @retry="loadUsers()"
+    >
       <template #cell-name="{ row }">
         <div class="avatar-cell">
           <img :src="avatarUrl(row.name)" :alt="row.name" />
@@ -280,6 +291,7 @@
 </template>
 
 <script setup>
+import { usePagedList } from '@/composables/usePagedList'
 import { downloadCredentialsCsv } from '@/utils/credentials'
 import { avatarDataUrl } from '@/utils/avatar'
 import { onMounted, reactive, ref, computed } from 'vue'
@@ -304,7 +316,6 @@ import { useAuthStore } from '@/stores/auth'
 
 const authStore = useAuthStore()
 
-const users = ref([])
 const permissionGroups = ref([])
 const showModal = ref(false)
 const showImportModal = ref(false)
@@ -361,25 +372,25 @@ const statusVariant = (status) => ({
 }[status] || 'secondary')
 
 const buildParams = () => {
-  const params = { per_page: 100 }
+  const params = {}
   if (filters.search.trim()) params.search = filters.search.trim()
   if (filters.status) params.status = filters.status
   if (filters.program_id) params.program_id = filters.program_id
   return params
 }
 
-const loadUsers = async () => {
-  const res = await fetchFacultyUsers(buildParams())
-  users.value = res.data.users
-}
+// Server-paginated; loadUsers() reloads the current page, loadUsers(1) the first.
+const list = usePagedList((paging) => fetchFacultyUsers({ ...buildParams(), ...paging }))
+const users = list.rows
+const loadUsers = (page) => list.load(page)
 
-const applyFilters = () => loadUsers()
+const applyFilters = () => loadUsers(1)
 
 const resetFilters = () => {
   filters.search = ''
   filters.status = ''
   filters.program_id = ''
-  loadUsers()
+  loadUsers(1)
 }
 
 const resetForm = () => {
