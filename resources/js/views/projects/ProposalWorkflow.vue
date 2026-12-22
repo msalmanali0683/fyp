@@ -41,7 +41,7 @@
               </div>
               <div class="col-12">
                 <label class="form-label">Description</label>
-                <textarea v-model="form.description" class="form-control" rows="2"></textarea>
+                <textarea v-model="form.description" maxlength="15000" class="form-control" rows="2"></textarea>
               </div>
               <div class="col-12">
                 <label class="form-label">Proposal Document (PDF only)</label>
@@ -328,7 +328,7 @@
                   </div>
                   <div class="mb-3">
                     <label class="form-label">Notes (optional)</label>
-                    <textarea v-model="reevaluateForm.notes" class="form-control" rows="2"></textarea>
+                    <textarea v-model="reevaluateForm.notes" maxlength="2000" class="form-control" rows="2"></textarea>
                   </div>
                   <div class="d-flex gap-2">
                     <button type="button" class="btn btn-warning btn-sm" :disabled="saving" @click="submitReevaluate">
@@ -346,7 +346,7 @@
               <label class="form-label">Evaluation Questions</label>
               <EvaluatorAnswerForm v-model="evaluatorAnswers" :questions="evaluationQuestions" :disabled="saving" />
               <label class="form-label mt-2">Final Comment (required)</label>
-              <textarea v-model="evaluatorComments" class="form-control mb-3" rows="3" placeholder="Overall evaluation comment"></textarea>
+              <textarea v-model="evaluatorComments" maxlength="5000" class="form-control mb-3" rows="3" placeholder="Overall evaluation comment"></textarea>
               <small v-if="evaluatorCommentError" class="text-danger d-block mb-2">{{ evaluatorCommentError }}</small>
               <small v-else class="text-muted d-block mb-3">
                 Every question must be answered. A final comment is required for every decision.
@@ -373,7 +373,7 @@
               <EvaluatorAnswerForm v-model="officeEvaluatorAnswers" :questions="evaluationQuestions" :disabled="saving" />
               <label class="form-label mt-2">Final Comment (required)</label>
               <textarea
-                v-model="officeEvaluatorComments"
+                v-model="officeEvaluatorComments" maxlength="5000"
                 class="form-control mb-3"
                 rows="3"
                 placeholder="Overall evaluation comment on behalf of the selected evaluator..."
@@ -426,7 +426,7 @@
               </div>
               <label class="form-label">Review Comments</label>
               <textarea
-                v-model="committeeComments"
+                v-model="committeeComments" maxlength="5000"
                 class="form-control mb-3"
                 rows="4"
                 placeholder="Enter your review comments..."
@@ -476,7 +476,7 @@
             <div v-if="canCommitteeHeadAct && showPhaseDeliverable" class="committee-actions mb-3">
               <label class="form-label">Review Comments</label>
               <textarea
-                v-model="headComments"
+                v-model="headComments" maxlength="5000"
                 class="form-control mb-3"
                 rows="4"
                 placeholder="Enter your review comments..."
@@ -981,7 +981,7 @@
             <EvaluatorAnswerForm v-model="evaluatorAnswers" :questions="evaluationQuestions" :disabled="saving" />
             <label class="form-label mt-2">Final Comment (required)</label>
             <textarea
-              v-model="evaluatorComments"
+              v-model="evaluatorComments" maxlength="5000"
               class="form-control mb-3"
               rows="3"
               placeholder="Enter your overall evaluation comment..."
@@ -1019,7 +1019,7 @@
             <EvaluatorAnswerForm v-model="officeEvaluatorAnswers" :questions="evaluationQuestions" :disabled="saving" />
             <label class="form-label mt-2">Final Comment (required)</label>
             <textarea
-              v-model="officeEvaluatorComments"
+              v-model="officeEvaluatorComments" maxlength="5000"
               class="form-control mb-3"
               rows="3"
               placeholder="Enter evaluation comments on behalf of the selected evaluator..."
@@ -1072,7 +1072,7 @@
             </div>
             <label class="form-label">Review Comments</label>
             <textarea
-              v-model="committeeComments"
+              v-model="committeeComments" maxlength="5000"
               class="form-control mb-3"
               rows="4"
               placeholder="Enter your review comments..."
@@ -1122,7 +1122,7 @@
           <div v-if="canCommitteeHeadAct" class="committee-actions">
             <label class="form-label">Review Comments</label>
             <textarea
-              v-model="headComments"
+              v-model="headComments" maxlength="5000"
               class="form-control mb-3"
               rows="4"
               placeholder="Enter your review comments..."
@@ -1329,7 +1329,7 @@
             <div v-if="transferError" class="alert alert-danger py-2">{{ transferError }}</div>
             <div class="mb-3">
               <label class="form-label">Reason</label>
-              <textarea v-model="transferForm.reason" class="form-control" rows="3" placeholder="Why do you want to transfer?"></textarea>
+              <textarea v-model="transferForm.reason" maxlength="2000" class="form-control" rows="3" placeholder="Why do you want to transfer?"></textarea>
             </div>
             <button type="button" class="btn btn-primary btn-sm" :disabled="saving || !transferForm.reason" @click="submitTransferRequest">
               Submit Transfer Request
@@ -1485,7 +1485,7 @@
             <div class="mb-3">
               <label class="form-label">Reason for Change</label>
               <textarea
-                v-model="supervisorChangeReason"
+                v-model="supervisorChangeReason" maxlength="2000"
                 class="form-control"
                 rows="3"
                 placeholder="Explain why you want to change your supervisor..."
@@ -1551,35 +1551,42 @@
       </div>
     </template>
 
-    <div v-if="feedbackModal.show" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-          <div class="modal-header"><h5 class="modal-title">Comments</h5><button type="button" class="btn-close" @click="closeFeedbackModal"></button></div>
+    <AppModal
+      :open="feedbackModal.show"
+      title="Comments"
+      :dirty="!!feedbackModal.comments?.trim()"
+      :busy="saving"
+      @close="closeFeedbackModal"
+    >
+      <template #default="{ close }">
           <div class="modal-body">
-            <textarea v-model="feedbackModal.comments" class="form-control" rows="4" placeholder="Enter comments"></textarea>
+            <label for="feedback-comments" class="form-label">Comments for the team</label>
+            <textarea id="feedback-comments" v-model="feedbackModal.comments" maxlength="2000" class="form-control" rows="4" placeholder="Enter comments" autofocus aria-describedby="feedback-comments-count"></textarea>
+            <div id="feedback-comments-count" class="form-text text-end">{{ (feedbackModal.comments || '').length }} / 2000</div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" @click="closeFeedbackModal">Cancel</button>
+            <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="close">Cancel</button>
             <button type="button" class="btn btn-primary" :disabled="saving" @click="confirmFeedback">Confirm</button>
           </div>
-        </div>
-      </div>
-    </div>
+      </template>
+    </AppModal>
 
-    <div v-if="teamActionModal.show" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-          <div class="modal-header">
-            <h5 class="modal-title">{{ teamActionModal.title }}</h5>
-            <button type="button" class="btn-close" @click="closeTeamActionModal"></button>
-          </div>
+    <AppModal
+      :open="teamActionModal.show"
+      :title="teamActionModal.title"
+      :dirty="!!teamActionModal.comments?.trim()"
+      :busy="saving"
+      @close="closeTeamActionModal"
+    >
+      <template #default="{ close }">
           <div class="modal-body">
             <p class="mb-3">{{ teamActionModal.message }}</p>
-            <label class="form-label">Reason (optional)</label>
-            <textarea v-model="teamActionModal.comments" class="form-control" rows="4" placeholder="Enter reason"></textarea>
+            <label for="team-action-reason" class="form-label">Reason (optional)</label>
+            <textarea id="team-action-reason" v-model="teamActionModal.comments" maxlength="1000" class="form-control" rows="4" placeholder="Enter reason" aria-describedby="team-action-reason-count"></textarea>
+            <div id="team-action-reason-count" class="form-text text-end">{{ (teamActionModal.comments || '').length }} / 1000</div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" @click="closeTeamActionModal">Cancel</button>
+            <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="close">Cancel</button>
             <button
               type="button"
               :class="teamActionModal.type === 'return-to-team-formation' ? 'btn btn-warning' : 'btn btn-danger'"
@@ -1589,14 +1596,14 @@
               Confirm
             </button>
           </div>
-        </div>
-      </div>
-    </div>
+      </template>
+    </AppModal>
     </div>
   </div>
 </template>
 
 <script setup>
+import AppModal from '@/components/ui/AppModal.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppCard from '@/components/ui/AppCard.vue'

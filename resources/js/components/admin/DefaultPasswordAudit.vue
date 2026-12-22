@@ -1,12 +1,15 @@
 <template>
-  <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="default-pw-title" style="background: rgba(0,0,0,.45)">
-    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-      <div class="modal-content border-0 shadow">
-        <div class="modal-header">
-          <h5 id="default-pw-title" class="modal-title">Accounts using the default password</h5>
-          <button type="button" class="btn-close" aria-label="Close" :disabled="busy" @click="$emit('close')"></button>
-        </div>
-
+  <AppModal
+    open
+    title="Accounts using the default password"
+    size="lg"
+    scrollable
+    :busy="busy"
+    :dirty="hasUnsavedPasswords"
+    :close-warning="PASSWORDS_CLOSE_WARNING"
+    @close="$emit('close')"
+  >
+    <template #default="{ close }">
         <div class="modal-body">
           <p class="small text-muted">
             Older faculty imports gave every account the password <code>password</code>. This finds every account
@@ -71,7 +74,7 @@
                 v-if="result.reset.length"
                 type="button"
                 class="btn btn-sm btn-warning"
-                @click="downloadCredentialsCsv(result.reset, 'reset-credentials.csv')"
+                @click="downloadResetCredentials"
               >
                 Download credentials (CSV)
               </button>
@@ -101,7 +104,7 @@
         </div>
 
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline-secondary" :disabled="busy" @click="$emit('close')">
+          <button type="button" class="btn btn-outline-secondary" :disabled="busy" @click="close">
             {{ result ? 'Done' : 'Cancel' }}
           </button>
           <button v-if="!scanned" type="button" class="btn btn-primary" :disabled="scanning" @click="scan">
@@ -119,18 +122,19 @@
             Reset {{ resettable.length }} password(s)
           </button>
         </div>
-      </div>
-    </div>
-  </div>
+    </template>
+  </AppModal>
 </template>
 
 <script setup>
+import AppModal from '@/components/ui/AppModal.vue'
 import { computed, ref } from 'vue'
 import { scanDefaultPasswords, resetDefaultPasswords } from '@/api/users'
 import { downloadCredentialsCsv } from '@/utils/credentials'
 import { formatApiError } from '@/utils/apiErrors'
 import { roleLabel } from '@/utils/roles'
 import { confirmDialog } from '@/composables/useConfirm'
+import { PASSWORDS_CLOSE_WARNING } from '@/utils/forms'
 
 defineEmits(['close'])
 
@@ -142,6 +146,14 @@ const total = ref(0)
 const scannedCount = ref(0)
 const result = ref(null)
 const error = ref('')
+const credentialsSaved = ref(false)
+
+const hasUnsavedPasswords = computed(() => !credentialsSaved.value && Boolean(result.value?.reset?.length))
+
+const downloadResetCredentials = () => {
+  downloadCredentialsCsv(result.value.reset, 'reset-credentials.csv')
+  credentialsSaved.value = true
+}
 
 const busy = computed(() => scanning.value || resetting.value)
 const progress = computed(() => (total.value ? Math.round((scannedCount.value / total.value) * 100) : 0))

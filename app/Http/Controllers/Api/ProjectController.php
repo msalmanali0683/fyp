@@ -199,7 +199,7 @@ class ProjectController extends Controller
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:15000'],
             'academic_year' => ['nullable', 'string', 'max:20'],
             'supervisor_id' => ['nullable', 'exists:users,id'],
         ]);
@@ -342,7 +342,7 @@ class ProjectController extends Controller
 
         $validated = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:15000'],
             'academic_year' => ['nullable', 'string', 'max:20'],
             'supervisor_id' => ['nullable', 'exists:users,id'],
             'status' => ['nullable', Rule::in(array_keys(config('fyp.project_statuses', [])))],

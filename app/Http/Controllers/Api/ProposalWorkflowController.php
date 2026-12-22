@@ -255,7 +255,7 @@ class ProposalWorkflowController extends Controller
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:15000'],
             'area_of_specialization' => ['nullable', 'string', 'max:255'],
             'academic_year' => ['nullable', 'string', 'max:20'],
             'proposal_file' => ['required', 'file', 'mimes:pdf', 'max:'.config('fyp.proposal.document_max_kb', 10240)],
@@ -298,7 +298,7 @@ class ProposalWorkflowController extends Controller
     {
         $validated = $request->validate([
             'accept' => ['required', 'boolean'],
-            'feedback' => ['nullable', 'string'],
+            'feedback' => ['nullable', 'string', 'max:5000'],
         ]);
 
         try {
@@ -318,7 +318,7 @@ class ProposalWorkflowController extends Controller
     public function supervisorRequestRevision(Request $request, Project $project): JsonResponse
     {
         $validated = $request->validate([
-            'feedback' => ['required', 'string'],
+            'feedback' => ['required', 'string', 'max:5000'],
         ]);
 
         try {
@@ -338,7 +338,7 @@ class ProposalWorkflowController extends Controller
     {
         $validated = $request->validate([
             'proceed' => ['required', 'boolean'],
-            'feedback' => ['nullable', 'string'],
+            'feedback' => ['nullable', 'string', 'max:5000'],
         ]);
 
         try {
@@ -416,12 +416,12 @@ class ProposalWorkflowController extends Controller
     {
         $validated = $request->validate([
             'decision' => ['required', 'in:accepted,rejected,revision_required'],
-            'comments' => ['required', 'string'],
+            'comments' => ['required', 'string', 'max:5000'],
             'evaluator_id' => ['nullable', 'integer', 'exists:users,id'],
             'answers' => ['required', 'array', 'min:1'],
             'answers.*.question_id' => ['required', 'integer'],
             'answers.*.marks' => ['required', 'integer', 'min:0'],
-            'answers.*.comment' => ['nullable', 'string'],
+            'answers.*.comment' => ['nullable', 'string', 'max:5000'],
         ]);
 
         try {
@@ -459,7 +459,7 @@ class ProposalWorkflowController extends Controller
     {
         $validated = $request->validate([
             'approve' => ['required', 'boolean'],
-            'comments' => ['nullable', 'string'],
+            'comments' => ['nullable', 'string', 'max:5000'],
             'evaluator_resubmit_mode' => ['nullable', 'in:all,negative_only'],
         ]);
 
@@ -482,7 +482,7 @@ class ProposalWorkflowController extends Controller
     {
         $validated = $request->validate([
             'approve' => ['required', 'boolean'],
-            'comments' => ['nullable', 'string'],
+            'comments' => ['nullable', 'string', 'max:5000'],
             'evaluator_resubmit_mode' => ['nullable', 'in:all,negative_only'],
         ]);
 

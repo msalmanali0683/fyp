@@ -88,6 +88,7 @@
 </template>
 
 <script setup>
+import { confirmDialog } from '@/composables/useConfirm'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -186,9 +187,12 @@ const submit = async () => {
       const who = form.recipient_mode === 'all'
         ? 'every active user you have access to'
         : `everyone with the ${roles.value[form.role] || form.role} role`
-      const ok = window.confirm(
-        `Send "${form.title.trim()}" to ${total} user${total === 1 ? '' : 's'} (${who})?\n\nThis can't be undone.`
-      )
+      const ok = await confirmDialog.confirm({
+        title: `Send to ${total} user${total === 1 ? '' : 's'}?`,
+        message: `"${form.title.trim()}" goes to ${who}.\nThis can't be undone.`,
+        confirmText: 'Send now',
+        variant: 'warning',
+      })
       if (!ok) return
     }
 

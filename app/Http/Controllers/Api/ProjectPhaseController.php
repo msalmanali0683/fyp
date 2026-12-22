@@ -43,7 +43,7 @@ class ProjectPhaseController extends Controller
         $projectPhase = $this->findPhase($project, $phase);
 
         $validated = $request->validate([
-            'content' => ['nullable', 'string'],
+            'content' => ['nullable', 'string', 'max:15000'],
             'attachment' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -128,7 +128,7 @@ class ProjectPhaseController extends Controller
 
         $validated = $request->validate([
             'status' => ['required', Rule::in(['under_review', 'approved', 'revision_required', 'rejected'])],
-            'feedback' => ['nullable', 'string'],
+            'feedback' => ['nullable', 'string', 'max:5000'],
         ]);
 
         $projectPhase = $this->findPhase($project, $phase);

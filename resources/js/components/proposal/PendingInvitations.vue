@@ -18,26 +18,32 @@
     </AppCard>
   </div>
 
-  <div v-if="respondModal.show" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content border-0 shadow">
-        <div class="modal-header">
-          <h5 class="modal-title">
-            {{ respondModal.response === 'accepted' ? 'Accept Invitation' : 'Reject Invitation' }}
-          </h5>
-          <button type="button" class="btn-close" @click="closeRespondModal"></button>
-        </div>
+  <AppModal
+    :open="respondModal.show"
+    :title="respondModal.response === 'accepted' ? 'Accept Invitation' : 'Reject Invitation'"
+    :dirty="!!respondModal.comments?.trim()"
+    :busy="savingId === respondModal.invitation?.id"
+    @close="closeRespondModal"
+  >
+    <template #default="{ close }">
         <div class="modal-body">
           <p class="mb-2">
             <strong>{{ respondModal.invitation?.project?.title }}</strong>
           </p>
-          <div v-if="formError" class="alert alert-danger py-2">{{ formError }}</div>
-          <label class="form-label">
+          <div v-if="formError" class="alert alert-danger py-2" role="alert">{{ formError }}</div>
+          <label for="invitation-comments" class="form-label">
             Comments
-            <span v-if="respondModal.response === 'rejected'" class="text-danger">*</span>
+            <template v-if="respondModal.response === 'rejected'">
+              <span class="text-danger" aria-hidden="true">*</span>
+              <span class="visually-hidden">(required)</span>
+            </template>
           </label>
           <textarea
-            v-model="respondModal.comments"
+            id="invitation-comments"
+            :required="respondModal.response === 'rejected'"
+            :aria-required="respondModal.response === 'rejected' ? 'true' : undefined"
+            autofocus
+            v-model="respondModal.comments" maxlength="2000"
             class="form-control"
             rows="4"
             :placeholder="respondModal.response === 'accepted'
@@ -46,7 +52,7 @@
           ></textarea>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline-secondary" @click="closeRespondModal">Cancel</button>
+          <button type="button" class="btn btn-outline-secondary" :disabled="savingId === respondModal.invitation?.id" @click="close">Cancel</button>
           <button
             type="button"
             class="btn"
@@ -57,12 +63,12 @@
             {{ respondModal.response === 'accepted' ? 'Confirm Accept' : 'Confirm Reject' }}
           </button>
         </div>
-      </div>
-    </div>
-  </div>
+    </template>
+  </AppModal>
 </template>
 
 <script setup>
+import AppModal from '@/components/ui/AppModal.vue'
 import { onMounted, reactive, ref } from 'vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import { formatApiError } from '@/utils/apiErrors'

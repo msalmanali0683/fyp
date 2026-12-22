@@ -23,41 +23,54 @@
         </span>
       </template>
       <template #actions="{ row }">
-        <button type="button" class="action-btn" title="Edit" @click="openEdit(row)">
-          <i class="bi bi-pencil"></i>
+        <button type="button" class="action-btn" title="Edit" :aria-label="`Edit role ${roleLabel(row.name)}`" @click="openEdit(row)">
+          <i class="bi bi-pencil" aria-hidden="true"></i>
         </button>
         <button
           v-if="!isSystemRole(row.name)"
           type="button"
           class="action-btn danger"
           title="Delete"
+          :aria-label="`Delete role ${roleLabel(row.name)}`"
           @click="removeRole(row)"
         >
-          <i class="bi bi-trash"></i>
+          <i class="bi bi-trash" aria-hidden="true"></i>
         </button>
       </template>
     </DataTable>
 
-    <div v-if="showModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-      <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 shadow">
-          <div class="modal-header">
-            <h5 class="modal-title">{{ editingRole ? 'Edit Role' : 'Add Role' }}</h5>
-            <button type="button" class="btn-close" @click="closeModal"></button>
-          </div>
+    <AppModal
+      :open="showModal"
+      :title="editingRole ? 'Edit Role' : 'Add Role'"
+      size="lg"
+      :track="form"
+      :busy="saving"
+      @close="closeModal"
+    >
+      <template #default="{ close }">
           <form @submit.prevent="saveRole">
             <div class="modal-body">
-              <div v-if="formError" class="alert alert-danger py-2">{{ formError }}</div>
-              <div class="mb-3">
-                <label class="form-label">Role Name</label>
+              <div v-if="formError" class="alert alert-danger py-2" role="alert">{{ formError }}</div>
+              <FormField
+                id="role-name"
+                label="Role Name"
+                required
+                :error="fe.get('name')"
+                :hint="editingRole && isSystemRole(editingRole.name) ? 'Built-in roles can\'t be renamed.' : 'Lowercase with dashes, e.g. lab-coordinator.'"
+                v-slot="f"
+              >
                 <input
+                  :id="f.id"
+                  v-bind="f.attrs"
                   v-model="form.name"
                   type="text"
                   class="form-control"
-                  required
+                  :class="f.inputClass"
+                  maxlength="255"
                   :disabled="editingRole && isSystemRole(editingRole.name)"
+                  @input="fe.clear('name')"
                 />
-              </div>
+              </FormField>
               <PermissionPicker
                 v-model="form.permissions"
                 :groups="permissionGroups"
@@ -67,17 +80,17 @@
               />
             </div>
             <div class="modal-footer">
-              <button type="button" class="btn btn-outline-secondary" @click="closeModal">Cancel</button>
-              <button type="submit" class="btn btn-primary" :disabled="saving">Save</button>
+              <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="close">Cancel</button>
+              <SubmitButton :loading="saving">Save</SubmitButton>
             </div>
           </form>
-        </div>
-      </div>
-    </div>
+      </template>
+    </AppModal>
   </div>
 </template>
 
 <script setup>
+import AppModal from '@/components/ui/AppModal.vue'
 import { onMounted, reactive, ref } from 'vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import DataTable from '@/components/table/DataTable.vue'
@@ -88,6 +101,12 @@ import { fetchRoles, createRole, updateRole, deleteRole } from '@/api/roles'
 import { toast } from '@/composables/useToast'
 import { fetchPermissions } from '@/api/permissions'
 import { SYSTEM_ROLES, roleLabel } from '@/utils/roles'
+import { confirmDialog } from '@/composables/useConfirm'
+import { useFormErrors } from '@/composables/useFormErrors'
+import FormField from '@/components/ui/FormField.vue'
+import SubmitButton from '@/components/ui/SubmitButton.vue'
+
+const fe = useFormErrors()
 
 const roles = ref([])
 const permissionGroups = ref([])
@@ -126,6 +145,7 @@ const openCreate = () => {
   form.name = ''
   form.permissions = []
   formError.value = ''
+  fe.reset()
   showModal.value = true
 }
 
@@ -134,6 +154,7 @@ const openEdit = (role) => {
   form.name = role.name
   form.permissions = [...(role.permissions || [])]
   formError.value = ''
+  fe.reset()
   showModal.value = true
 }
 
@@ -150,22 +171,31 @@ const saveRole = async () => {
     } else {
       await createRole({ name: form.name, permissions: form.permissions })
     }
+    toast.success(editingRole.value ? `Role ${form.name} updated.` : `Role ${form.name} added.`)
     closeModal()
     await loadData()
   } catch (err) {
-    formError.value = err.response?.data?.message || 'Save failed.'
+    fe.capture(err, 'Save failed.', ['name'])
+    formError.value = fe.message.value
   } finally {
     saving.value = false
   }
 }
 
 const removeRole = async (role) => {
-  if (!confirm(`Delete role ${role.name}?`)) return
+  const ok = await confirmDialog.confirm({
+    title: 'Delete role?',
+    message: `Everyone who has the role "${roleLabel(role.name)}" loses the permissions it gives them, straight away. This can't be undone.`,
+    confirmText: 'Delete role',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await deleteRole(role.id)
+    toast.success(`Role ${roleLabel(role.name)} deleted.`)
     await loadData()
   } catch (err) {
-    toast.error(err.response?.data?.message || 'Delete failed.')
+    toast.error(formatApiError(err, 'Delete failed.'))
   }
 }
 

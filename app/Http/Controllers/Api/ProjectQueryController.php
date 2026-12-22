@@ -73,7 +73,7 @@ class ProjectQueryController extends Controller
         $validated = $request->validate([
             'project_id' => ['nullable', 'integer', 'exists:projects,id'],
             'subject' => ['required', 'string', 'max:255'],
-            'message' => ['required', 'string'],
+            'message' => ['required', 'string', 'max:5000'],
         ]);
 
         try {
@@ -93,7 +93,7 @@ class ProjectQueryController extends Controller
     public function reply(Request $request, ProjectQuery $projectQuery): JsonResponse
     {
         $validated = $request->validate([
-            'message' => ['required', 'string'],
+            'message' => ['required', 'string', 'max:5000'],
         ]);
 
         try {

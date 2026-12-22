@@ -215,7 +215,7 @@
                 </div>
                 <div class="col-12">
                   <label class="form-label">Notes</label>
-                  <textarea v-model="form.notes" class="form-control" rows="2"></textarea>
+                  <textarea v-model="form.notes" maxlength="2000" class="form-control" rows="2"></textarea>
                 </div>
               </div>
               <button type="submit" class="btn btn-primary btn-sm mt-3" :disabled="saving">Update Session</button>
@@ -269,7 +269,7 @@
                 </div>
                 <div class="col-12">
                   <label class="form-label">Reason</label>
-                  <textarea v-model="extensionForm.reason" class="form-control" rows="2"></textarea>
+                  <textarea v-model="extensionForm.reason" maxlength="1000" class="form-control" rows="2"></textarea>
                 </div>
               </div>
               <button
@@ -393,20 +393,22 @@
     </template>
   </div>
 
-  <div v-if="showStudentImportResult" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-      <div class="modal-content border-0 shadow">
-        <div class="modal-header">
-          <h5 class="modal-title">Student Import Results</h5>
-          <button type="button" class="btn-close" @click="closeStudentImportResult"></button>
-        </div>
+  <AppModal
+    :open="showStudentImportResult"
+    title="Student Import Results"
+    size="lg"
+    :dirty="importHasUnsavedPasswords"
+    :close-warning="PASSWORDS_CLOSE_WARNING"
+    @close="closeStudentImportResult"
+  >
+    <template #default="{ close }">
         <div class="modal-body">
           <div v-if="studentImportResultMessage" class="alert alert-info py-2">{{ studentImportResultMessage }}</div>
           <div v-if="studentImportCreated.some((r) => r.temporary_password)" class="alert alert-warning py-2 d-flex flex-wrap align-items-center gap-2">
             <span class="small flex-grow-1">
               New accounts got a random temporary password. It is shown only now; download it and share it with each person.
             </span>
-            <button type="button" class="btn btn-sm btn-warning" @click="downloadCredentialsCsv(studentImportCreated, 'student-credentials.csv')">
+            <button type="button" class="btn btn-sm btn-warning" @click="downloadImportCredentials">
               Download credentials (CSV)
             </button>
           </div>
@@ -512,14 +514,15 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-primary" @click="closeStudentImportResult">Close</button>
+          <button type="button" class="btn btn-primary" @click="close">Close</button>
         </div>
-      </div>
-    </div>
-  </div>
+    </template>
+  </AppModal>
 </template>
 
 <script setup>
+import AppModal from '@/components/ui/AppModal.vue'
+import { PASSWORDS_CLOSE_WARNING } from '@/utils/forms'
 import { fetchAllPages } from '@/utils/fetchAllPages'
 import { downloadCredentialsCsv } from '@/utils/credentials'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
@@ -579,6 +582,14 @@ const importingStudents = ref(false)
 const showStudentImportResult = ref(false)
 const studentImportResultMessage = ref('')
 const studentImportCreated = ref([])
+const credentialsSaved = ref(false)
+const importHasUnsavedPasswords = computed(
+  () => !credentialsSaved.value && studentImportCreated.value.some((row) => row.temporary_password)
+)
+const downloadImportCredentials = () => {
+  downloadCredentialsCsv(studentImportCreated.value, 'student-credentials.csv')
+  credentialsSaved.value = true
+}
 const studentImportUpdated = ref([])
 const studentImportSkipped = ref([])
 const studentImportErrors = ref([])
@@ -1085,6 +1096,7 @@ const handleStudentImportFile = async (event) => {
     studentImportUpdated.value = response.data?.updated || []
     studentImportSkipped.value = response.data?.skipped || []
     studentImportErrors.value = response.data?.errors || []
+    credentialsSaved.value = false
     showStudentImportResult.value = true
     await Promise.all([
       loadSessionStudents(),

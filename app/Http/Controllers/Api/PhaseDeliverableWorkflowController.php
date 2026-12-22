@@ -29,7 +29,7 @@ class PhaseDeliverableWorkflowController extends Controller
 
         $validated = $request->validate([
             'accept' => ['required', 'boolean'],
-            'feedback' => ['nullable', 'string'],
+            'feedback' => ['nullable', 'string', 'max:5000'],
         ]);
 
         try {
@@ -51,7 +51,7 @@ class PhaseDeliverableWorkflowController extends Controller
     {
         $validated = $request->validate([
             'proceed' => ['required', 'boolean'],
-            'feedback' => ['nullable', 'string'],
+            'feedback' => ['nullable', 'string', 'max:5000'],
         ]);
 
         try {
@@ -85,7 +85,7 @@ class PhaseDeliverableWorkflowController extends Controller
         $validated = $request->validate([
             'evaluator_ids' => ['required', 'array', 'min:1'],
             'evaluator_ids.*' => ['integer', 'exists:users,id'],
-            'evaluator_resubmit_mode' => ['nullable', 'string'],
+            'evaluator_resubmit_mode' => ['nullable', 'string', 'max:50'],
         ]);
 
         try {
@@ -106,7 +106,7 @@ class PhaseDeliverableWorkflowController extends Controller
     public function returnFromCommittee(Request $request, Project $project, string $phase): JsonResponse
     {
         $validated = $request->validate([
-            'comments' => ['nullable', 'string'],
+            'comments' => ['nullable', 'string', 'max:5000'],
         ]);
 
         try {
@@ -127,12 +127,12 @@ class PhaseDeliverableWorkflowController extends Controller
     {
         $validated = $request->validate([
             'decision' => ['required', 'in:accepted,rejected,revision_required'],
-            'comments' => ['required', 'string'],
+            'comments' => ['required', 'string', 'max:5000'],
             'evaluator_id' => ['nullable', 'integer', 'exists:users,id'],
             'answers' => ['required', 'array', 'min:1'],
             'answers.*.question_id' => ['required', 'integer'],
             'answers.*.marks' => ['required', 'integer', 'min:0'],
-            'answers.*.comment' => ['nullable', 'string'],
+            'answers.*.comment' => ['nullable', 'string', 'max:5000'],
         ]);
 
         try {
@@ -166,7 +166,7 @@ class PhaseDeliverableWorkflowController extends Controller
     public function allowRepeatCarryForward(Request $request, Project $project, string $phase): JsonResponse
     {
         $validated = $request->validate([
-            'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:5000'],
         ]);
 
         try {
@@ -186,7 +186,7 @@ class PhaseDeliverableWorkflowController extends Controller
     public function requireRepeatResubmission(Request $request, Project $project, string $phase): JsonResponse
     {
         $validated = $request->validate([
-            'notes' => ['required', 'string'],
+            'notes' => ['required', 'string', 'max:5000'],
         ]);
 
         try {
@@ -207,8 +207,8 @@ class PhaseDeliverableWorkflowController extends Controller
     {
         $validated = $request->validate([
             'approve' => ['required', 'boolean'],
-            'comments' => ['nullable', 'string'],
-            'evaluator_resubmit_mode' => ['nullable', 'string'],
+            'comments' => ['nullable', 'string', 'max:5000'],
+            'evaluator_resubmit_mode' => ['nullable', 'string', 'max:50'],
         ]);
 
         try {
@@ -231,8 +231,8 @@ class PhaseDeliverableWorkflowController extends Controller
     {
         $validated = $request->validate([
             'approve' => ['required', 'boolean'],
-            'comments' => ['nullable', 'string'],
-            'evaluator_resubmit_mode' => ['nullable', 'string'],
+            'comments' => ['nullable', 'string', 'max:5000'],
+            'evaluator_resubmit_mode' => ['nullable', 'string', 'max:50'],
         ]);
 
         try {
