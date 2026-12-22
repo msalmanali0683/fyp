@@ -302,7 +302,7 @@ class DashboardService
                 ];
             }
 
-            if ($committeeHeadCount > 0 && $user->hasRole('fyp-committee-head')) {
+            if ($committeeHeadCount > 0 && \App\Support\WorkflowSteps::canGiveHeadApproval($user)) {
                 $actions[] = [
                     'key' => 'committee_head',
                     'title' => 'Approve forwarded projects',
@@ -501,7 +501,7 @@ class DashboardService
                 'link_label' => 'Open committee workbench',
             ];
 
-            if ($user->hasRole('fyp-committee-head')) {
+            if (\App\Support\WorkflowSteps::canGiveHeadApproval($user)) {
                 $widgets[] = [
                     'key' => 'committee_head_pending',
                     'label' => 'Head Approval Queue',

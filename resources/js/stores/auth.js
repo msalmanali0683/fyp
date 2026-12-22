@@ -57,6 +57,12 @@ export const useAuthStore = defineStore('auth', () => {
   const isCommitteeHead = computed(
     () => hasRole('fyp-committee-head') || hasAnyPermission(ROLE_MANAGEMENT_PERMISSIONS)
   )
+  // Workflow authority is permission-based: the Committee Head always has it, and the
+  // head can hand any of these to another role or user from the Roles page.
+  const canManageWorkflow = computed(() => hasRole('fyp-committee-head') || hasPermission('manage workflow'))
+  const canGiveHeadApproval = computed(
+    () => hasRole('fyp-committee-head') || hasPermission('committee head approve')
+  )
   const isStudent = computed(() => hasRole('student'))
   const canAccessProjects = computed(
     () => hasAnyRole(PROJECT_ACCESS_ROLES) || hasAnyPermission(PROJECT_ACCESS_PERMISSIONS)
@@ -251,6 +257,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     user,
+    canManageWorkflow,
+    canGiveHeadApproval,
     accessiblePrograms,
     isGlobalAdmin,
     primaryProgramName,

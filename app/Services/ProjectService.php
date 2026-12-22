@@ -601,8 +601,8 @@ class ProjectService
      */
     public function committeeHeadApproveAll(User $reviewer): array
     {
-        if (! $reviewer->hasRole('fyp-committee-head')) {
-            throw ValidationException::withMessages(['reviewer' => ['Only Committee Head can perform final approval.']]);
+        if (! \App\Support\WorkflowSteps::canGiveHeadApproval($reviewer)) {
+            throw ValidationException::withMessages(['reviewer' => ['Only the Committee Head, or someone given head-approval permission, can perform final approval.']]);
         }
 
         $query = Project::where('status', 'active')->whereEffectiveWorkflowStage('committee_head_approval');

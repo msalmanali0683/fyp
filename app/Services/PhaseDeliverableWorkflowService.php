@@ -9,6 +9,7 @@ use App\Models\ProjectPhase;
 use App\Models\User;
 use App\Support\FypPhases;
 use App\Support\FypProposal;
+use App\Support\WorkflowSteps;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -48,9 +49,11 @@ class PhaseDeliverableWorkflowService
 
     public function markSubmitted(ProjectPhase $row, User $actor): ProjectPhase
     {
+        $supervisorStepOn = WorkflowSteps::enabled($row->project, $row->phase, 'supervisor');
+
         $row->update([
             'status' => 'submitted',
-            'workflow_stage' => 'supervisor_review',
+            'workflow_stage' => $supervisorStepOn ? 'supervisor_review' : $row->workflow_stage,
             'submitted_at' => now(),
             'feedback' => null,
             'reviewed_at' => null,
@@ -66,6 +69,23 @@ class PhaseDeliverableWorkflowService
             null,
             $row->phase
         );
+
+        if (! $supervisorStepOn) {
+            $nextStage = WorkflowSteps::stageAfterFor($row->project, $row->phase, 'supervisor');
+
+            $this->enterPhaseStage(
+                $row->project,
+                $row->fresh(),
+                $row->phase,
+                $nextStage,
+                null,
+                'system',
+                null,
+                'Supervisor review is off for this session; moved on to '.FypProposal::deliverableStageLabel($nextStage)
+            );
+
+            return $row->fresh()->load(['reviewer', 'project']);
+        }
 
         if ($row->project->supervisor_id) {
             NotificationService::send(
@@ -100,8 +120,10 @@ class PhaseDeliverableWorkflowService
 
         return DB::transaction(function () use ($actor, $project, $row, $phase, $accept, $feedback, $isOfficeActor) {
             if ($accept) {
+                $nextStage = WorkflowSteps::stageAfterFor($project, $phase, 'supervisor');
+
                 $row->update([
-                    'workflow_stage' => 'committee_review',
+                    'workflow_stage' => $nextStage === 'committee_review' ? 'committee_review' : $row->workflow_stage,
                     'status' => 'submitted',
                     'feedback' => $feedback,
                     'reviewed_at' => now(),
@@ -118,7 +140,20 @@ class PhaseDeliverableWorkflowService
                     $phase
                 );
 
-                $this->notifyCommittee($project, $phase);
+                if ($nextStage === 'committee_review') {
+                    $this->notifyCommittee($project, $phase);
+                } else {
+                    $this->enterPhaseStage(
+                        $project,
+                        $row->fresh(),
+                        $phase,
+                        $nextStage,
+                        null,
+                        'system',
+                        null,
+                        'Committee & evaluator review is off for this session; moved on to '.FypProposal::deliverableStageLabel($nextStage)
+                    );
+                }
             } else {
                 $row->update([
                     'workflow_stage' => 'revision_required',
@@ -496,8 +531,10 @@ class PhaseDeliverableWorkflowService
 
         $this->sessionService->assertCanEditPhaseDeliverable($leader, $project, $phase);
 
+        $supervisorStepOn = WorkflowSteps::enabled($project, $phase, 'supervisor');
+
         $row->update([
-            'workflow_stage' => 'supervisor_revision_pending',
+            'workflow_stage' => $supervisorStepOn ? 'supervisor_revision_pending' : $row->workflow_stage,
             'status' => 'submitted',
             'feedback' => null,
         ]);
@@ -513,6 +550,20 @@ class PhaseDeliverableWorkflowService
             null,
             $phase
         );
+
+        if (! $supervisorStepOn) {
+            $this->advanceAfterSupervisorRevisionApproval(
+                $project->fresh(),
+                $row->fresh(),
+                $phase,
+                $leader,
+                null,
+                'student',
+                'Supervisor review is off for this session; revised deliverable'
+            );
+
+            return $this->workflowService->loadProject($project->fresh());
+        }
 
         if ($project->supervisor_id) {
             NotificationService::send(
@@ -608,7 +659,7 @@ class PhaseDeliverableWorkflowService
 
     public function committeeFinalReview(User $reviewer, Project $project, string $phase, bool $approve, ?string $comments = null, ?string $resubmitMode = null): Project
     {
-        if (! $reviewer->hasAnyRole(FypProposal::settings()['committee_review_roles'] ?? [])) {
+        if (! WorkflowSteps::canMakeCommitteeFinalDecision($reviewer)) {
             throw ValidationException::withMessages(['reviewer' => ['Unauthorized.']]);
         }
 
@@ -619,16 +670,19 @@ class PhaseDeliverableWorkflowService
         }
 
         if ($approve) {
-            $row->update(['workflow_stage' => 'committee_head_approval']);
+            $nextStage = WorkflowSteps::stageAfterFor($project, $phase, 'committee_final');
 
-            $this->workflowService->log(
+            $this->enterPhaseStage(
                 $project,
-                'committee_final',
-                'Committee forwarded '.FypPhases::label($phase).' deliverable to Committee Head',
+                $row,
+                $phase,
+                $nextStage,
                 $reviewer,
                 'fyp-committee-member',
                 $comments,
-                $phase
+                $nextStage === 'approved'
+                    ? FypPhases::label($phase).' deliverable approved by the committee (Committee Head approval is off for this session)'
+                    : 'Committee forwarded '.FypPhases::label($phase).' deliverable to Committee Head'
             );
         } else {
             if (! FypProposal::isValidEvaluatorResubmitMode($resubmitMode)) {
@@ -659,8 +713,8 @@ class PhaseDeliverableWorkflowService
 
     public function committeeHeadApprove(User $reviewer, Project $project, string $phase, bool $approve, ?string $comments = null, ?string $resubmitMode = null): Project
     {
-        if (! $reviewer->hasRole('fyp-committee-head')) {
-            throw ValidationException::withMessages(['reviewer' => ['Only Committee Head can perform final approval.']]);
+        if (! WorkflowSteps::canGiveHeadApproval($reviewer)) {
+            throw ValidationException::withMessages(['reviewer' => ['Only the Committee Head, or someone given head-approval permission, can perform final approval.']]);
         }
 
         $row = $this->deliverableRow($project, $phase);
@@ -670,24 +724,18 @@ class PhaseDeliverableWorkflowService
         }
 
         if ($approve) {
-            $row->update([
-                'workflow_stage' => 'approved',
-                'status' => 'approved',
-                'reviewed_at' => now(),
-                'reviewed_by' => $reviewer->id,
-            ]);
+            $isHead = $reviewer->hasRole('fyp-committee-head');
 
-            $this->workflowService->log(
+            $this->enterPhaseStage(
                 $project,
+                $row,
+                $phase,
                 'approved',
-                FypPhases::label($phase).' approved by Committee Head',
                 $reviewer,
-                'fyp-committee-head',
+                $isHead ? 'fyp-committee-head' : ($reviewer->roles->first()?->name ?? 'admin'),
                 $comments,
-                $phase
+                FypPhases::label($phase).($isHead ? ' approved by Committee Head' : " approved by {$reviewer->name} on behalf of the Committee Head")
             );
-
-            $this->notifyGroup($project, FypPhases::label($phase).' Approved', 'Congratulations! Your deliverable has been approved.', 'success');
         } else {
             if (! FypProposal::isValidEvaluatorResubmitMode($resubmitMode)) {
                 throw ValidationException::withMessages(['evaluator_resubmit_mode' => ['Please select who must review after resubmission.']]);
@@ -723,31 +771,106 @@ class PhaseDeliverableWorkflowService
 
         $reviews = $project->evaluatorReviewsForPhase($phase)->with('evaluator')->get();
         $summary = $this->workflowService->summarizeEvaluatorReviews($reviews);
+        $nextStage = WorkflowSteps::stageAfterFor($project, $phase, 'evaluation');
 
-        $row->update(['workflow_stage' => 'committee_final']);
+        if ($nextStage === 'committee_final') {
+            $row->update(['workflow_stage' => 'committee_final']);
 
-        $this->workflowService->log(
-            $project,
-            'committee_final',
-            'All evaluators submitted '.FypPhases::label($phase).' reviews. Awaiting committee decision. '.$summary,
-            null,
-            'system',
-            null,
-            $phase
-        );
+            $this->workflowService->log(
+                $project,
+                'committee_final',
+                'All evaluators submitted '.FypPhases::label($phase).' reviews. Awaiting committee decision. '.$summary,
+                null,
+                'system',
+                null,
+                $phase
+            );
 
-        $this->notifyCommittee(
-            $project,
-            $phase,
-            'Committee Final Review',
-            'All evaluator reviews are complete. Please forward to Committee Head or return the deliverable for student revision.'
-        );
+            $this->notifyCommittee(
+                $project,
+                $phase,
+                'Committee Final Review',
+                'All evaluator reviews are complete. Please make the final decision or return the deliverable for student revision.'
+            );
+        } else {
+            $this->enterPhaseStage(
+                $project,
+                $row,
+                $phase,
+                $nextStage,
+                null,
+                'system',
+                null,
+                'All evaluators submitted '.FypPhases::label($phase).' reviews. Committee final decision is off for this session. '.$summary
+            );
+        }
 
         return $this->workflowService->loadProject($project->fresh());
     }
 
-    protected function advanceAfterSupervisorRevisionApproval(Project $project, ProjectPhase $row, string $phase, User $actor, ?string $comments, string $actorRole = 'supervisor'): void
+    /**
+     * Put a deliverable into $stage, log it, and tell whoever acts next. "approved" sets
+     * the row's status/reviewer and congratulates the group, so an approval reached by
+     * skipping switched-off steps is the same as a normal one.
+     */
+    public function enterPhaseStage(Project $project, ProjectPhase $row, string $phase, string $stage, ?User $actor, ?string $actorRole, ?string $comments, string $message): void
     {
+        if ($stage === 'approved') {
+            $row->update([
+                'workflow_stage' => 'approved',
+                'status' => 'approved',
+                'reviewed_at' => now(),
+                'reviewed_by' => $actor?->id,
+            ]);
+
+            $this->workflowService->log($project, 'approved', $message, $actor, $actorRole, $comments, $phase);
+            $this->notifyGroup($project, FypPhases::label($phase).' Approved', 'Congratulations! Your deliverable has been approved.', 'success');
+
+            return;
+        }
+
+        $row->update([
+            'workflow_stage' => $stage,
+            'status' => $stage === 'revision_required' ? 'revision_required' : 'submitted',
+        ]);
+        $this->workflowService->log($project, $stage, $message, $actor, $actorRole, $comments, $phase);
+
+        match ($stage) {
+            'committee_review' => $this->notifyCommittee($project, $phase),
+            'committee_final' => $this->notifyCommittee(
+                $project,
+                $phase,
+                'Committee Final Review',
+                'The '.FypPhases::label($phase)." deliverable for \"{$project->title}\" is ready for the committee's final decision."
+            ),
+            'committee_head_approval' => $this->workflowService->notifyProgramHeads(
+                $project,
+                'Final Approval Required',
+                'The '.FypPhases::label($phase)." deliverable for \"{$project->title}\" requires Committee Head approval."
+            ),
+            default => null,
+        };
+    }
+
+    public function advanceAfterSupervisorRevisionApproval(Project $project, ProjectPhase $row, string $phase, User $actor, ?string $comments, string $actorRole = 'supervisor', string $lead = 'Revised deliverable approved by supervisor'): void
+    {
+        if (! WorkflowSteps::enabled($project, $phase, 'evaluation')) {
+            $nextStage = WorkflowSteps::stageAfterFor($project, $phase, 'evaluation');
+
+            $this->enterPhaseStage(
+                $project,
+                $row,
+                $phase,
+                $nextStage,
+                $actor,
+                $actorRole,
+                $comments,
+                "{$lead}. Evaluator review is off for this session; moved on to ".FypProposal::deliverableStageLabel($nextStage)
+            );
+
+            return;
+        }
+
         $mode = $project->evaluator_resubmit_mode ?? 'all';
         $assignedIds = $project->evaluators()->pluck('evaluator_id');
 
@@ -777,23 +900,29 @@ class PhaseDeliverableWorkflowService
         $pendingReviews = $this->pendingEvaluatorReviewCount($project, $phase);
 
         if ($pendingReviews === 0) {
-            $row->update(['workflow_stage' => 'committee_final', 'status' => 'submitted']);
-            $this->workflowService->log(
-                $project,
-                'committee_final',
-                'Revised deliverable approved by supervisor. No further evaluator review required.',
-                $actor,
-                $actorRole,
-                $comments,
-                $phase
-            );
-            $this->notifyCommittee($project, $phase);
+            $nextStage = WorkflowSteps::stageAfterFor($project, $phase, 'evaluation');
+
+            if ($nextStage === 'committee_final') {
+                $row->update(['workflow_stage' => 'committee_final', 'status' => 'submitted']);
+                $this->workflowService->log(
+                    $project,
+                    'committee_final',
+                    "{$lead}. No further evaluator review required.",
+                    $actor,
+                    $actorRole,
+                    $comments,
+                    $phase
+                );
+                $this->notifyCommittee($project, $phase);
+            } else {
+                $this->enterPhaseStage($project, $row, $phase, $nextStage, $actor, $actorRole, $comments, "{$lead}. No further evaluator review required.");
+            }
         } else {
             $row->update(['workflow_stage' => 'evaluator_review', 'status' => 'submitted']);
             $this->workflowService->log(
                 $project,
                 'evaluator_review',
-                'Revised deliverable approved by supervisor and sent for evaluator review',
+                "{$lead} and sent for evaluator review",
                 $actor,
                 $actorRole,
                 $comments,

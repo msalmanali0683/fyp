@@ -13,6 +13,7 @@ use App\Models\ProposalWorkflowLog;
 use App\Models\User;
 use App\Support\FypPhases;
 use App\Support\FypProposal;
+use App\Support\WorkflowSteps;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -888,10 +889,12 @@ class ProposalWorkflowService
 
         return DB::transaction(function () use ($actor, $supervisor, $project, $accept, $feedback, $isOfficeActor, $actorRole) {
             if ($accept) {
+                $nextStage = WorkflowSteps::stageAfterFor($project, 'proposal', 'supervisor');
+
                 $project->update([
                     'supervisor_status' => 'accepted',
                     'supervisor_rejection_feedback' => null,
-                    'workflow_stage' => 'committee_review',
+                    'workflow_stage' => $nextStage === 'committee_review' ? 'committee_review' : $project->workflow_stage,
                 ]);
 
                 if ($isOfficeActor) {
@@ -929,7 +932,19 @@ class ProposalWorkflowService
                     );
                 }
 
-                $this->notifyCommittee($project);
+                if ($nextStage === 'committee_review') {
+                    $this->notifyCommittee($project);
+                } else {
+                    // Committee/evaluator review is switched off for this session.
+                    $this->enterProposalStage(
+                        $project,
+                        $nextStage,
+                        null,
+                        'system',
+                        null,
+                        'Committee & evaluator review is off for this session; moved on to '.FypProposal::stageLabel($nextStage)
+                    );
+                }
             } else {
                 $project->update([
                     'supervisor_status' => 'rejected',
@@ -1326,22 +1341,34 @@ class ProposalWorkflowService
 
         $reviews = $project->evaluatorReviews()->where('fyp_phase', 'proposal')->with('evaluator')->get();
         $summary = $this->summarizeEvaluatorReviews($reviews);
+        $nextStage = WorkflowSteps::stageAfterFor($project, 'proposal', 'evaluation');
 
-        $project->update(['workflow_stage' => 'committee_final']);
+        if ($nextStage === 'committee_final') {
+            $project->update(['workflow_stage' => 'committee_final']);
 
-        $this->log(
-            $project,
-            'committee_final',
-            'All assigned evaluators submitted reviews. Awaiting committee decision. '.$summary,
-            null,
-            'system'
-        );
+            $this->log(
+                $project,
+                'committee_final',
+                'All assigned evaluators submitted reviews. Awaiting committee decision. '.$summary,
+                null,
+                'system'
+            );
 
-        $this->notifyCommittee(
-            $project,
-            'Committee Final Review',
-            'All evaluator reviews are complete. Please forward to Committee Head or return the proposal for student revision.'
-        );
+            $this->notifyCommittee(
+                $project,
+                'Committee Final Review',
+                'All evaluator reviews are complete. Please make the final decision or return the proposal for student revision.'
+            );
+        } else {
+            $this->enterProposalStage(
+                $project,
+                $nextStage,
+                null,
+                'system',
+                null,
+                'All assigned evaluators submitted reviews. Committee final decision is off for this session. '.$summary
+            );
+        }
 
         return $this->loadProject($project->fresh());
     }
@@ -1501,8 +1528,10 @@ class ProposalWorkflowService
                 'status' => 'draft',
             ]);
 
+            $supervisorStepOn = WorkflowSteps::enabled($project, 'proposal', 'supervisor');
+
             $project->update([
-                'workflow_stage' => 'supervisor_revision_pending',
+                'workflow_stage' => $supervisorStepOn ? 'supervisor_revision_pending' : $project->workflow_stage,
                 'supervisor_revision_feedback' => null,
             ]);
 
@@ -1514,6 +1543,25 @@ class ProposalWorkflowService
                 'student',
                 $document['original_name'] ?? null
             );
+
+            if (! $supervisorStepOn) {
+                $this->advanceRevisedProposalAfterSupervisorApproval(
+                    $project->fresh(),
+                    $leader,
+                    null,
+                    'student',
+                    'Supervisor review is off for this session; revised proposal'
+                );
+
+                $this->notifyGroup(
+                    $project,
+                    'Revision Submitted',
+                    'Your revised proposal has been sent on for review.',
+                    'info'
+                );
+
+                return $this->loadProject($project->fresh());
+            }
 
             NotificationService::send(
                 $project->supervisor_id,
@@ -1654,8 +1702,23 @@ class ProposalWorkflowService
         });
     }
 
-    protected function advanceRevisedProposalAfterSupervisorApproval(Project $project, User $actor, ?string $comments = null, string $actorRole = 'supervisor'): void
+    public function advanceRevisedProposalAfterSupervisorApproval(Project $project, User $actor, ?string $comments = null, string $actorRole = 'supervisor', string $lead = 'Revised proposal approved by supervisor'): void
     {
+        if (! WorkflowSteps::enabled($project, 'proposal', 'evaluation')) {
+            $nextStage = WorkflowSteps::stageAfterFor($project, 'proposal', 'evaluation');
+
+            $this->enterProposalStage(
+                $project,
+                $nextStage,
+                $actor,
+                $actorRole,
+                $comments,
+                "{$lead}. Evaluator review is off for this session; moved on to ".FypProposal::stageLabel($nextStage)
+            );
+
+            return;
+        }
+
         $mode = $project->evaluator_resubmit_mode ?? 'all';
         $assignedIds = $project->evaluators()->pluck('evaluator_id');
 
@@ -1684,29 +1747,42 @@ class ProposalWorkflowService
         $pendingReviews = $this->pendingEvaluatorReviewCount($project);
 
         if ($pendingReviews === 0) {
-            $project->update(['workflow_stage' => 'committee_final']);
+            $nextStage = WorkflowSteps::stageAfterFor($project, 'proposal', 'evaluation');
 
-            $this->log(
-                $project,
-                'committee_final',
-                'Revised proposal approved by supervisor. No further evaluator review required. Awaiting committee decision.',
-                $actor,
-                $actorRole,
-                $comments
-            );
+            if ($nextStage === 'committee_final') {
+                $project->update(['workflow_stage' => 'committee_final']);
 
-            $this->notifyCommittee(
-                $project,
-                'Committee Final Review',
-                "Revised proposal \"{$project->title}\" is ready for committee review."
-            );
+                $this->log(
+                    $project,
+                    'committee_final',
+                    "{$lead}. No further evaluator review required. Awaiting committee decision.",
+                    $actor,
+                    $actorRole,
+                    $comments
+                );
+
+                $this->notifyCommittee(
+                    $project,
+                    'Committee Final Review',
+                    "Revised proposal \"{$project->title}\" is ready for committee review."
+                );
+            } else {
+                $this->enterProposalStage(
+                    $project,
+                    $nextStage,
+                    $actor,
+                    $actorRole,
+                    $comments,
+                    "{$lead}. No further evaluator review required."
+                );
+            }
         } else {
             $project->update(['workflow_stage' => 'evaluator_review']);
 
             $this->log(
                 $project,
                 'evaluator_review',
-                'Revised proposal approved by supervisor and sent for evaluator review',
+                "{$lead} and sent for evaluator review",
                 $actor,
                 $actorRole,
                 $comments
@@ -1726,7 +1802,7 @@ class ProposalWorkflowService
 
     public function committeeFinalReview(User $reviewer, Project $project, bool $approve, ?string $comments = null, ?string $resubmitMode = null): Project
     {
-        if (! $reviewer->hasAnyRole(FypProposal::settings()['committee_review_roles'] ?? [])) {
+        if (! WorkflowSteps::canMakeCommitteeFinalDecision($reviewer)) {
             throw ValidationException::withMessages(['reviewer' => ['Unauthorized.']]);
         }
 
@@ -1735,21 +1811,18 @@ class ProposalWorkflowService
         }
 
         if ($approve) {
-            $project->update(['workflow_stage' => 'committee_head_approval']);
+            $nextStage = WorkflowSteps::stageAfterFor($project, 'proposal', 'committee_final');
 
-            $this->log($project, 'committee_final', 'Committee forwarded to Committee Head', $reviewer, 'fyp-committee-member', $comments);
-
-            User::query()
-                ->whereIn('id', $this->programScope->programHeadIds((int) $project->program_id))
-                ->each(function ($head) use ($project) {
-                    NotificationService::send(
-                        $head->id,
-                        'Final Approval Required',
-                        "Proposal \"{$project->title}\" requires Committee Head approval.",
-                        'info',
-                        ['project_id' => $project->id]
-                    );
-                });
+            $this->enterProposalStage(
+                $project,
+                $nextStage,
+                $reviewer,
+                'fyp-committee-member',
+                $comments,
+                $nextStage === 'approved'
+                    ? 'Proposal approved by the committee (Committee Head approval is off for this session)'
+                    : 'Committee forwarded to Committee Head'
+            );
         } else {
             if (! FypProposal::isValidEvaluatorResubmitMode($resubmitMode)) {
                 throw ValidationException::withMessages([
@@ -1779,8 +1852,8 @@ class ProposalWorkflowService
 
     public function committeeHeadApprove(User $reviewer, Project $project, bool $approve, ?string $comments = null, ?string $resubmitMode = null): Project
     {
-        if (! $reviewer->hasRole('fyp-committee-head')) {
-            throw ValidationException::withMessages(['reviewer' => ['Only Committee Head can perform final approval.']]);
+        if (! WorkflowSteps::canGiveHeadApproval($reviewer)) {
+            throw ValidationException::withMessages(['reviewer' => ['Only the Committee Head, or someone given head-approval permission, can perform final approval.']]);
         }
 
         if ($project->workflow_stage !== 'committee_head_approval') {
@@ -1788,12 +1861,16 @@ class ProposalWorkflowService
         }
 
         if ($approve) {
-            $project->update(['workflow_stage' => 'approved']);
-            $project->phase('proposal')?->update(['status' => 'approved', 'reviewed_at' => now(), 'reviewed_by' => $reviewer->id]);
+            $isHead = $reviewer->hasRole('fyp-committee-head');
 
-            $this->log($project, 'approved', 'Proposal approved by Committee Head', $reviewer, 'fyp-committee-head', $comments);
-
-            $this->notifyGroup($project, 'Proposal Approved', 'Congratulations! Your proposal has been approved.', 'success');
+            $this->enterProposalStage(
+                $project,
+                'approved',
+                $reviewer,
+                $isHead ? 'fyp-committee-head' : ($reviewer->roles->first()?->name ?? 'admin'),
+                $comments,
+                $isHead ? 'Proposal approved by Committee Head' : "Proposal approved by {$reviewer->name} on behalf of the Committee Head"
+            );
         } else {
             if (! FypProposal::isValidEvaluatorResubmitMode($resubmitMode)) {
                 throw ValidationException::withMessages([
@@ -1967,6 +2044,60 @@ class ProposalWorkflowService
                 $field => [FypProposal::supervisorEvaluatorConflictMessage()],
             ]);
         }
+    }
+
+    /**
+     * Put a proposal into $stage, log it, and tell whoever acts next. "approved" also
+     * marks the proposal phase row approved and congratulates the group, so a stage
+     * reached by skipping switched-off steps behaves exactly like a normal approval.
+     */
+    public function enterProposalStage(Project $project, string $stage, ?User $actor, ?string $actorRole, ?string $comments, string $message): void
+    {
+        if ($stage === 'approved') {
+            $project->update(['workflow_stage' => 'approved']);
+            $project->phase('proposal')?->update(['status' => 'approved', 'reviewed_at' => now(), 'reviewed_by' => $actor?->id]);
+
+            $this->log($project, 'approved', $message, $actor, $actorRole, $comments);
+            $this->notifyGroup($project, 'Proposal Approved', 'Congratulations! Your proposal has been approved.', 'success');
+
+            return;
+        }
+
+        $project->update(['workflow_stage' => $stage]);
+        $this->log($project, $stage, $message, $actor, $actorRole, $comments);
+
+        match ($stage) {
+            'committee_review' => $this->notifyCommittee($project),
+            'committee_final' => $this->notifyCommittee(
+                $project,
+                'Committee Final Review',
+                "Proposal \"{$project->title}\" is ready for the committee's final decision."
+            ),
+            'committee_head_approval' => $this->notifyProgramHeads(
+                $project,
+                'Final Approval Required',
+                "Proposal \"{$project->title}\" requires Committee Head approval."
+            ),
+            default => null,
+        };
+    }
+
+    public function notifyProgramHeads(Project $project, string $title, string $message): void
+    {
+        if (! $project->program_id) {
+            return;
+        }
+
+        User::query()
+            ->whereIn('id', $this->programScope->programHeadIds((int) $project->program_id))
+            ->each(function ($head) use ($project, $title, $message) {
+                NotificationService::send($head->id, $title, $message, 'info', ['project_id' => $project->id]);
+            });
+    }
+
+    public function notifyGroupMembers(Project $project, string $title, string $message, string $type = 'info'): void
+    {
+        $this->notifyGroup($project, $title, $message, $type);
     }
 
     protected function notifyGroup(Project $project, string $title, string $message, string $type = 'info'): void

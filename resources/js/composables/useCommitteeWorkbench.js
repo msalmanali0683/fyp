@@ -17,7 +17,7 @@ export function useCommitteeWorkbench(route) {
 
   const workbenchTabs = computed(() =>
     Object.entries(COMMITTEE_TABS)
-      .filter(([key]) => key !== 'head' || authStore.roles.includes('fyp-committee-head'))
+      .filter(([key]) => key !== 'head' || authStore.canGiveHeadApproval)
       .map(([key, value]) => ({ key, ...value }))
   )
 

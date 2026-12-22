@@ -160,3 +160,34 @@ export const fetchProposalSessionContext = async () => {
   const { data } = await api.get('/api/proposals/session-context')
   return data
 }
+
+// Workflow steps: global defaults, per session, reopening a phase.
+export const fetchWorkflowDefaults = async () => {
+  const { data } = await api.get('/api/workflow/defaults')
+  return data
+}
+
+export const saveWorkflowDefaults = async (workflow) => {
+  const { data } = await api.put('/api/workflow/defaults', { workflow })
+  return data
+}
+
+export const fetchSessionWorkflow = async (sessionId) => {
+  const { data } = await api.get(`/api/proposal-sessions/${sessionId}/workflow`)
+  return data
+}
+
+export const previewSessionWorkflow = async (sessionId, workflow) => {
+  const { data } = await api.post(`/api/proposal-sessions/${sessionId}/workflow/preview`, { workflow })
+  return data
+}
+
+export const saveSessionWorkflow = async (sessionId, workflow) => {
+  const { data } = await api.put(`/api/proposal-sessions/${sessionId}/workflow`, { workflow })
+  return data
+}
+
+export const reopenSessionPhase = async (sessionId) => {
+  const { data } = await api.post(`/api/proposal-sessions/${sessionId}/reopen-phase`)
+  return data
+}

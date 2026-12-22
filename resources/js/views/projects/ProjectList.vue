@@ -326,7 +326,7 @@ const { isWorkbench, activeTab, workbenchTabs, applyWorkbenchFilters } = useComm
 const approvingAll = ref(false)
 
 const canApproveAllPending = computed(
-  () => isWorkbench.value && activeTab.value === 'head' && authStore.roles.includes('fyp-committee-head') && meta.total > 0
+  () => isWorkbench.value && activeTab.value === 'head' && authStore.canGiveHeadApproval && meta.total > 0
 )
 
 const showDeletedProjectsTab = computed(

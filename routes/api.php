@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\StudentTransferController;
 use App\Http\Controllers\Api\SupervisorChangeController;
 use App\Http\Controllers\Api\SupervisorController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\WorkflowController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [LoginController::class, 'store']);
@@ -170,6 +171,15 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/proposal-sessions/{proposalSession}/complete-phase-2', [ProposalSessionController::class, 'completePhase2']);
     Route::post('/proposal-sessions/{proposalSession}/extensions', [ProposalSessionController::class, 'grantExtension']);
     Route::delete('/proposal-sessions/{proposalSession}/extensions/{user}', [ProposalSessionController::class, 'revokeExtension']);
+
+    // Workflow steps, manual stage changes, reopening a session phase (permission checks in the controller/service).
+    Route::get('/workflow/defaults', [WorkflowController::class, 'defaults']);
+    Route::put('/workflow/defaults', [WorkflowController::class, 'updateDefaults']);
+    Route::get('/proposal-sessions/{proposalSession}/workflow', [WorkflowController::class, 'showSession']);
+    Route::post('/proposal-sessions/{proposalSession}/workflow/preview', [WorkflowController::class, 'previewSession']);
+    Route::put('/proposal-sessions/{proposalSession}/workflow', [WorkflowController::class, 'updateSession']);
+    Route::post('/proposal-sessions/{proposalSession}/reopen-phase', [WorkflowController::class, 'reopenPhase']);
+    Route::post('/projects/{project}/workflow/stage', [WorkflowController::class, 'changeStage']);
 
     // Global admins only: accounts still on the old default password.
     Route::middleware('role:admin')->group(function () {

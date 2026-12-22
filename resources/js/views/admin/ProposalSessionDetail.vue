@@ -136,6 +136,13 @@
         </button>
       </div>
 
+      <SessionWorkflowCard
+        v-if="authStore.canManageWorkflow || authStore.canManageProposalSessions"
+        :key="`${session.id}-${session.lifecycle_phase}-${session.phase_2_completed_at || ''}`"
+        :session-id="session.id"
+        @changed="loadSession({ silent: true })"
+      />
+
       <AppCard title="Session Repository" class="mb-4">
         <p class="text-muted small mb-3">
           PDF workflow report and Excel student/project summaries for this session.
@@ -531,6 +538,7 @@ import PageHeader from '@/components/ui/PageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import SessionStudentPicker from '@/components/admin/SessionStudentPicker.vue'
+import SessionWorkflowCard from '@/components/admin/SessionWorkflowCard.vue'
 import {
   closeProposalSession,
   previewCompleteProposalPhase,

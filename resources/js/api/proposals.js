@@ -152,3 +152,9 @@ export const cancelSupervisorChangeRequest = async (projectId, changeRequestId, 
   )
   return data
 }
+
+// Move a project to another stage by hand (needs "change workflow stage"); reason is required.
+export const changeProjectStage = async (projectId, payload) => {
+  const { data } = await api.post(`/api/projects/${projectId}/workflow/stage`, payload)
+  return data
+}
