@@ -131,9 +131,10 @@
           type="button"
           class="action-btn"
           title="Edit Limits"
+          :aria-label="`Edit limits for ${row.name}`"
           @click="openLimitEditor(row)"
         >
-          <i class="bi bi-sliders"></i>
+          <i class="bi bi-sliders" aria-hidden="true"></i>
         </button>
       </template>
     </DataTable>
@@ -145,24 +146,30 @@
       icon="bi bi-person-badge"
     />
 
-    <div v-if="limitEditor.open" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.35);">
-      <div class="modal-dialog">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title">Supervision Limits — {{ limitEditor.supervisor?.name }}</h5>
-            <button type="button" class="btn-close" @click="closeLimitEditor"></button>
-          </div>
+    <AppModal
+      :open="limitEditor.open"
+      :track="limitEditor.form"
+      :busy="limitEditor.saving"
+      @close="closeLimitEditor"
+    >
+      <template #header="{ titleId }">
+        <h5 :id="titleId" class="modal-title">Supervision Limits — {{ limitEditor.supervisor?.name }}</h5>
+      </template>
+      <template #default="{ close }">
           <form @submit.prevent="saveLimits">
             <div class="modal-body">
               <p class="text-muted small">
                 Leave blank to use the default limits from Proposal Settings.
               </p>
-              <div v-if="limitEditor.error" class="alert alert-danger py-2">{{ limitEditor.error }}</div>
+              <div v-if="limitEditor.error" class="alert alert-danger py-2" role="alert">{{ limitEditor.error }}</div>
               <div class="row g-3">
                 <div class="col-md-4">
-                  <label class="form-label">Proposal</label>
+                  <label for="sup-limit-proposal" class="form-label">Proposal</label>
                   <input
+                    id="sup-limit-proposal"
                     v-model="limitEditor.form.proposal"
+                    step="1"
+                    inputmode="numeric"
                     type="number"
                     min="0"
                     max="100"
@@ -172,9 +179,12 @@
                   <div class="form-text">Current: {{ limitEditor.supervisor?.proposal_groups }}/{{ limitEditor.supervisor?.effective_limit_proposal }}</div>
                 </div>
                 <div class="col-md-4">
-                  <label class="form-label">Phase-1</label>
+                  <label for="sup-limit-phase_1" class="form-label">Phase-1</label>
                   <input
+                    id="sup-limit-phase_1"
                     v-model="limitEditor.form.phase_1"
+                    step="1"
+                    inputmode="numeric"
                     type="number"
                     min="0"
                     max="100"
@@ -184,9 +194,12 @@
                   <div class="form-text">Current: {{ limitEditor.supervisor?.phase_1_groups }}/{{ limitEditor.supervisor?.effective_limit_phase_1 }}</div>
                 </div>
                 <div class="col-md-4">
-                  <label class="form-label">Phase-2</label>
+                  <label for="sup-limit-phase_2" class="form-label">Phase-2</label>
                   <input
+                    id="sup-limit-phase_2"
                     v-model="limitEditor.form.phase_2"
+                    step="1"
+                    inputmode="numeric"
                     type="number"
                     min="0"
                     max="100"
@@ -198,17 +211,19 @@
               </div>
             </div>
             <div class="modal-footer">
-              <button type="button" class="btn btn-outline-secondary btn-sm" @click="closeLimitEditor">Cancel</button>
-              <button type="submit" class="btn btn-primary btn-sm" :disabled="limitEditor.saving">Save Limits</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="limitEditor.saving" @click="close">Cancel</button>
+              <SubmitButton :loading="limitEditor.saving" size="sm">Save Limits</SubmitButton>
             </div>
           </form>
-        </div>
-      </div>
-    </div>
+      </template>
+    </AppModal>
   </div>
 </template>
 
 <script setup>
+import AppModal from '@/components/ui/AppModal.vue'
+import SubmitButton from '@/components/ui/SubmitButton.vue'
+import { confirmDialog } from '@/composables/useConfirm'
 import { avatarDataUrl } from '@/utils/avatar'
 import { computed, onMounted, reactive, ref } from 'vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -375,6 +390,36 @@ const parseLimit = (value) => {
 
 const saveLimits = async () => {
   if (!limitEditor.supervisor) return
+
+  const fields = [
+    { key: 'proposal', label: 'Proposal', current: Number(limitEditor.supervisor?.proposal_groups ?? 0) },
+    { key: 'phase_1', label: 'Phase-1', current: Number(limitEditor.supervisor?.phase_1_groups ?? 0) },
+    { key: 'phase_2', label: 'Phase-2', current: Number(limitEditor.supervisor?.phase_2_groups ?? 0) },
+  ]
+  const invalid = fields.find(({ key }) => {
+    const value = limitEditor.form[key]
+    if (value === '' || value === null || value === undefined) return false
+    const number = Number(value)
+    return !Number.isInteger(number) || number < 0 || number > 100
+  })
+  if (invalid) {
+    limitEditor.error = `${invalid.label} limit must be a whole number from 0 to 100, or blank for the default.`
+    return
+  }
+  const below = fields.filter(({ key, current }) => {
+    const limit = parseLimit(limitEditor.form[key])
+    return limit !== null && limit < current
+  })
+  if (below.length) {
+    const ok = await confirmDialog.confirm({
+      title: 'Limit below current load?',
+      message: below.map(({ label, current, key }) => `${label}: already has ${current}, new limit ${parseLimit(limitEditor.form[key])}.`).join('\n')
+        + '\nExisting projects stay assigned; no new ones can be added until the count drops below the limit.',
+      confirmText: 'Save anyway',
+      variant: 'warning',
+    })
+    if (!ok) return
+  }
 
   limitEditor.saving = true
   limitEditor.error = ''

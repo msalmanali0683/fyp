@@ -31,7 +31,7 @@
     </div>
 
     <div v-if="query.can_reply" class="mb-3">
-      <textarea v-model="replyText" class="form-control mb-2" rows="3" placeholder="Write a reply..."></textarea>
+      <textarea v-model="replyText" maxlength="5000" class="form-control mb-2" rows="3" placeholder="Write a reply..."></textarea>
       <button type="button" class="btn btn-primary btn-sm" :disabled="saving || !replyText.trim()" @click="submitReply">
         Send Reply
       </button>

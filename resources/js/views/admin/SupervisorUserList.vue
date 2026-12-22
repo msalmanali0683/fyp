@@ -18,9 +18,9 @@
     <AppCard title="Filter Supervisors" class="mb-3">
       <div class="row g-3 align-items-end filter-toolbar">
         <div class="col-md-6">
-          <label class="form-label">Search</label>
+          <label for="supervisors-search" class="form-label">Search</label>
           <input
-            v-model="filters.search"
+            id="supervisors-search" v-model="filters.search"
             type="search"
             class="form-control"
             placeholder="Name, email, phone..."
@@ -28,8 +28,8 @@
           />
         </div>
         <div class="col-md-3">
-          <label class="form-label">Status</label>
-          <select v-model="filters.status" class="form-select">
+          <label for="supervisors-status" class="form-label">Status</label>
+          <select id="supervisors-status" v-model="filters.status" class="form-select">
             <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
@@ -37,8 +37,8 @@
           </select>
         </div>
         <div class="col-md-3">
-          <label class="form-label">Program</label>
-          <select v-model="filters.program_id" class="form-select">
+          <label for="supervisors-program" class="form-label">Program</label>
+          <select id="supervisors-program" v-model="filters.program_id" class="form-select">
             <option value="">All programs</option>
             <option v-for="program in programFilterOptions" :key="program.id" :value="program.id">
               {{ program.name }}
@@ -102,26 +102,29 @@
         <AppBadge :variant="statusVariant(row.status)">{{ row.status }}</AppBadge>
       </template>
       <template #actions="{ row }">
-        <button type="button" class="action-btn" title="Edit" @click="openEdit(row)">
-          <i class="bi bi-pencil"></i>
+        <button type="button" class="action-btn" title="Edit" :aria-label="`Edit ${row.name}`" @click="openEdit(row)">
+          <i class="bi bi-pencil" aria-hidden="true"></i>
         </button>
-        <button type="button" class="action-btn danger" title="Delete" @click="removeUser(row)">
-          <i class="bi bi-trash"></i>
+        <button type="button" class="action-btn danger" title="Delete" :aria-label="`Delete ${row.name}`" @click="removeUser(row)">
+          <i class="bi bi-trash" aria-hidden="true"></i>
         </button>
       </template>
     </DataTable>
   </div>
 
-  <div v-if="showModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-      <div class="modal-content border-0 shadow">
-        <div class="modal-header">
-          <h5 class="modal-title">{{ editingUser ? 'Edit Supervisor' : 'Add Supervisor' }}</h5>
-          <button type="button" class="btn-close" @click="closeModal"></button>
-        </div>
+  <AppModal
+    :open="showModal"
+    :title="editingUser ? 'Edit Supervisor' : 'Add Supervisor'"
+    size="lg"
+    :track="form"
+    :dirty="!editingUser && createMode === 'existing' && !!selectedFacultyId"
+    :busy="saving"
+    @close="closeModal"
+  >
+    <template #default="{ close }">
         <form @submit.prevent="saveUser">
           <div class="modal-body">
-            <div v-if="formError" class="alert alert-danger py-2">{{ formError }}</div>
+            <div v-if="formError" class="alert alert-danger py-2" role="alert">{{ formError }}</div>
             <div v-if="!editingUser" class="mb-3">
               <label class="form-label d-block">Assignment Type</label>
               <div class="form-check">
@@ -135,8 +138,8 @@
             </div>
 
             <div v-if="!editingUser && createMode === 'existing'" class="mb-3">
-              <label class="form-label">Faculty Member</label>
-              <select v-model="selectedFacultyId" class="form-select" required>
+              <label for="supervisor-faculty" class="form-label">Faculty Member <span class="text-danger" aria-hidden="true">*</span></label>
+              <select id="supervisor-faculty" v-model="selectedFacultyId" class="form-select" required>
                 <option :value="null">Select faculty member</option>
                 <option v-for="faculty in facultyOptions" :key="faculty.id" :value="faculty.id">
                   {{ faculty.name }} ({{ faculty.email }})
@@ -145,30 +148,25 @@
             </div>
 
             <template v-if="editingUser || createMode === 'new'">
-            <div class="mb-3">
-              <label class="form-label">Name</label>
-              <input v-model="form.name" type="text" class="form-control" required />
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Email</label>
-              <input v-model="form.email" type="email" class="form-control" required />
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Phone</label>
-              <input v-model="form.phone" type="text" class="form-control" />
-            </div>
-            <div v-if="!editingUser" class="mb-3">
-              <label class="form-label">Password</label>
-              <input v-model="form.password" type="password" class="form-control" required />
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Status</label>
-              <select v-model="form.status" class="form-select">
+            <FormField id="supervisor-name" label="Name" required :error="fe.get('name')" v-slot="f">
+              <input :id="f.id" v-bind="f.attrs" v-model="form.name" type="text" class="form-control" :class="f.inputClass" maxlength="255" @input="fe.clear('name')" />
+            </FormField>
+            <FormField id="supervisor-email" label="Email" required :error="fe.get('email')" v-slot="f">
+              <input :id="f.id" v-bind="f.attrs" v-model="form.email" type="email" class="form-control" :class="f.inputClass" maxlength="255" @input="fe.clear('email')" />
+            </FormField>
+            <FormField id="supervisor-phone" label="Phone" :error="fe.get('phone')" :hint="PHONE_HINT" v-slot="f">
+              <input :id="f.id" v-bind="f.attrs" v-model="form.phone" type="tel" class="form-control" :class="f.inputClass" maxlength="20" placeholder="03xx-xxxxxxx" @input="fe.clear('phone')" />
+            </FormField>
+            <FormField v-if="!editingUser" id="supervisor-password" label="Password" required :error="fe.get('password')" hint="At least 8 characters." v-slot="f">
+              <PasswordInput :id="f.id" v-model="form.password" :invalid="f.invalid" autocomplete="new-password" required @update:model-value="fe.clear('password')" />
+            </FormField>
+            <FormField id="supervisor-status" label="Status" v-slot="f">
+              <select :id="f.id" v-model="form.status" class="form-select">
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
                 <option value="suspended">Suspended</option>
               </select>
-            </div>
+            </FormField>
             <UserAccessFields
               v-model:roles="form.roles"
               v-model:direct-permissions="form.direct_permissions"
@@ -180,16 +178,16 @@
             </template>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" @click="closeModal">Cancel</button>
-            <button type="submit" class="btn btn-primary" :disabled="saving">Save</button>
+            <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="close">Cancel</button>
+            <SubmitButton :loading="saving">Save</SubmitButton>
           </div>
         </form>
-      </div>
-    </div>
-  </div>
+    </template>
+  </AppModal>
 </template>
 
 <script setup>
+import AppModal from '@/components/ui/AppModal.vue'
 import { fetchAllPages } from '@/utils/fetchAllPages'
 import { usePagedList } from '@/composables/usePagedList'
 import { avatarDataUrl } from '@/utils/avatar'
@@ -210,8 +208,16 @@ import { fetchPermissions } from '@/api/permissions'
 import { SUPERVISOR_FACULTY_ROLES, roleLabel } from '@/utils/roles'
 import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/composables/useToast'
+import { confirmDialog } from '@/composables/useConfirm'
+import { useFormErrors } from '@/composables/useFormErrors'
+import FormField from '@/components/ui/FormField.vue'
+import SubmitButton from '@/components/ui/SubmitButton.vue'
+import PasswordInput from '@/components/ui/PasswordInput.vue'
+import { PHONE_HINT, useDebouncedSearch } from '@/utils/forms'
 
 const authStore = useAuthStore()
+const fe = useFormErrors()
+const USER_FIELDS = ['name', 'email', 'phone', 'password']
 
 const facultyOptions = ref([])
 const permissionGroups = ref([])
@@ -274,13 +280,16 @@ const list = usePagedList((paging) => fetchSupervisorUsers({ ...buildParams(), .
 const users = list.rows
 const loadUsers = (page) => list.load(page)
 
-const applyFilters = () => loadUsers(1)
+const applyFilters = useDebouncedSearch(
+  () => [filters.search, filters.status, filters.program_id],
+  () => loadUsers(1)
+)
 
 const resetFilters = () => {
   filters.search = ''
   filters.status = ''
   filters.program_id = ''
-  loadUsers(1)
+  // The filter watcher reloads the list.
 }
 
 const resetForm = () => {
@@ -292,6 +301,7 @@ const resetForm = () => {
   form.direct_permissions = []
   form.status = 'active'
   formError.value = ''
+  fe.reset()
 }
 
 const loadFacultyOptions = async () => {
@@ -317,6 +327,7 @@ const openEdit = (user) => {
   form.direct_permissions = [...(user.direct_permissions || [])]
   form.status = user.status
   formError.value = ''
+  fe.reset()
   showModal.value = true
 }
 
@@ -356,6 +367,7 @@ const saveUser = async () => {
         permissions: faculty.direct_permissions || [],
         status: faculty.status,
       })
+      toast.success(`${faculty.name} is now a supervisor.`)
       closeModal()
       await loadUsers()
     } catch (err) {
@@ -380,22 +392,32 @@ const saveUser = async () => {
     } else {
       await createSupervisorUser({ ...payload, password: form.password })
     }
+    toast.success(editingUser.value ? `${form.name} updated.` : `${form.name} added.`)
     closeModal()
     await loadUsers()
   } catch (err) {
-    formError.value = formatApiError(err, 'Save failed.')
+    fe.capture(err, 'Save failed.', USER_FIELDS)
+    formError.value = fe.message.value
   } finally {
     saving.value = false
   }
 }
 
 const removeUser = async (user) => {
-  if (!confirm(`Delete supervisor ${user.name}?`)) return
+  const ok = await confirmDialog.confirm({
+    title: 'Delete supervisor account?',
+    message: `This deletes ${user.name}'s whole account (${user.email}), not just the supervisor role, and they lose access immediately. `
+      + 'This can\'t be undone.',
+    confirmText: 'Delete account',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await deleteSupervisorUser(user.id)
+    toast.success(`${user.name} deleted.`)
     await loadUsers()
   } catch (err) {
-    toast.error(err.response?.data?.message || 'Delete failed.')
+    toast.error(formatApiError(err, 'Delete failed.'))
   }
 }
 

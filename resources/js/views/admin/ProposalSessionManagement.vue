@@ -57,7 +57,7 @@
               </div>
               <div class="col-12">
                 <label class="form-label">Notes</label>
-                <textarea v-model="form.notes" class="form-control" rows="2"></textarea>
+                <textarea v-model="form.notes" maxlength="2000" class="form-control" rows="2"></textarea>
               </div>
             </div>
             <button type="submit" class="btn btn-primary btn-sm mt-3" :disabled="saving">

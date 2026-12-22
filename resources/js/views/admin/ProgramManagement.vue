@@ -24,8 +24,8 @@
               {{ row.programs_count ?? row.programs?.length ?? 0 }}
             </template>
             <template #actions="{ row }">
-              <button type="button" class="action-btn" title="Edit" @click="openDepartmentEdit(row)">
-                <i class="bi bi-pencil"></i>
+              <button type="button" class="action-btn" title="Edit" :aria-label="`Edit department ${row.name}`" @click="openDepartmentEdit(row)">
+                <i class="bi bi-pencil" aria-hidden="true"></i>
               </button>
             </template>
           </DataTable>
@@ -49,8 +49,8 @@
               </AppBadge>
             </template>
             <template #actions="{ row }">
-              <button type="button" class="action-btn" title="Edit" @click="openProgramEdit(row)">
-                <i class="bi bi-pencil"></i>
+              <button type="button" class="action-btn" title="Edit" :aria-label="`Edit program ${row.name}`" @click="openProgramEdit(row)">
+                <i class="bi bi-pencil" aria-hidden="true"></i>
               </button>
             </template>
           </DataTable>
@@ -64,8 +64,8 @@
       </p>
       <div class="row g-3 align-items-end mb-3 filter-toolbar">
         <div class="col-md-6">
-          <label class="form-label">Program</label>
-          <select v-model="grantProgramId" class="form-select" @change="loadGrants">
+          <label for="grant-program" class="form-label">Program</label>
+          <select id="grant-program" v-model="grantProgramId" class="form-select" @change="loadGrants">
             <option :value="null">Select program</option>
             <option v-for="program in programs" :key="program.id" :value="program.id">
               {{ program.name }}
@@ -73,28 +73,25 @@
           </select>
         </div>
         <div class="col-md-6">
-          <label class="form-label">Grant access to faculty (email)</label>
-          <div class="input-group">
+          <label for="grant-email" class="form-label">Grant access to faculty (email)</label>
+          <form class="input-group" @submit.prevent="submitGrant">
             <input
+              id="grant-email"
               v-model="grantEmail"
+              maxlength="255"
               type="email"
               class="form-control"
               placeholder="faculty@example.com"
               :disabled="!grantProgramId || granting"
             />
-            <button
-              type="button"
-              class="btn btn-primary"
-              :disabled="!grantProgramId || !grantEmail.trim() || granting"
-              @click="submitGrant"
-            >
+            <SubmitButton :loading="granting" loading-text="Granting…" :disabled="!grantProgramId || !grantEmail.trim()">
               Grant
-            </button>
-          </div>
+            </SubmitButton>
+          </form>
         </div>
       </div>
 
-      <div v-if="grantError" class="alert alert-danger py-2">{{ grantError }}</div>
+      <div v-if="grantError" class="alert alert-danger py-2" role="alert">{{ grantError }}</div>
 
       <DataTable
         v-if="grantProgramId"
@@ -111,86 +108,82 @@
           {{ row.granted_by?.name || '—' }}
         </template>
         <template #actions="{ row }">
-          <button type="button" class="action-btn danger" title="Revoke" @click="revokeGrant(row)">
-            <i class="bi bi-x-lg"></i>
+          <button type="button" class="action-btn danger" title="Revoke" :aria-label="`Revoke access for ${row.grantee?.name || row.grantee?.email}`" @click="revokeGrant(row)">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
           </button>
         </template>
       </DataTable>
     </AppCard>
 
-    <div v-if="showDeptModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-          <div class="modal-header">
-            <h5 class="modal-title">{{ editingDepartment ? 'Edit Department' : 'Add Department' }}</h5>
-            <button type="button" class="btn-close" @click="closeDepartmentModal"></button>
-          </div>
+    <AppModal
+      :open="showDeptModal"
+      :title="editingDepartment ? 'Edit Department' : 'Add Department'"
+      :track="deptForm"
+      :busy="deptSaving"
+      @close="closeDepartmentModal"
+    >
+      <template #default="{ close }">
           <form @submit.prevent="saveDepartment">
             <div class="modal-body">
-              <div v-if="deptFormError" class="alert alert-danger py-2">{{ deptFormError }}</div>
-              <div class="mb-3">
-                <label class="form-label">Name</label>
-                <input v-model="deptForm.name" type="text" class="form-control" required />
-              </div>
+              <div v-if="deptFormError" class="alert alert-danger py-2" role="alert">{{ deptFormError }}</div>
+              <FormField id="dept-name" label="Name" required :error="deptFe.get('name')" v-slot="f">
+                <input :id="f.id" v-bind="f.attrs" v-model="deptForm.name" type="text" class="form-control" :class="f.inputClass" maxlength="255" @input="deptFe.clear('name')" />
+              </FormField>
               <div class="form-check form-switch">
                 <input id="dept-active" v-model="deptForm.is_active" class="form-check-input" type="checkbox" />
                 <label class="form-check-label" for="dept-active">Active</label>
               </div>
             </div>
             <div class="modal-footer">
-              <button type="button" class="btn btn-outline-secondary" @click="closeDepartmentModal">Cancel</button>
-              <button type="submit" class="btn btn-primary" :disabled="deptSaving">Save</button>
+              <button type="button" class="btn btn-outline-secondary" :disabled="deptSaving" @click="close">Cancel</button>
+              <SubmitButton :loading="deptSaving">Save</SubmitButton>
             </div>
           </form>
-        </div>
-      </div>
-    </div>
+      </template>
+    </AppModal>
 
-    <div v-if="showProgramModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-          <div class="modal-header">
-            <h5 class="modal-title">{{ editingProgram ? 'Edit Program' : 'Add Program' }}</h5>
-            <button type="button" class="btn-close" @click="closeProgramModal"></button>
-          </div>
+    <AppModal
+      :open="showProgramModal"
+      :title="editingProgram ? 'Edit Program' : 'Add Program'"
+      :track="programForm"
+      :busy="programSaving"
+      @close="closeProgramModal"
+    >
+      <template #default="{ close }">
           <form @submit.prevent="saveProgram">
             <div class="modal-body">
-              <div v-if="programFormError" class="alert alert-danger py-2">{{ programFormError }}</div>
-              <div class="mb-3">
-                <label class="form-label">Department</label>
-                <select v-model="programForm.department_id" class="form-select" required>
-                  <option :value="null">Select department</option>
+              <div v-if="programFormError" class="alert alert-danger py-2" role="alert">{{ programFormError }}</div>
+              <FormField id="program-department" label="Department" required :error="programFe.get('department_id')" v-slot="f">
+                <select :id="f.id" v-bind="f.attrs" v-model="programForm.department_id" class="form-select" :class="f.inputClass" @change="programFe.clear('department_id')">
+                  <option :value="null" disabled>Select department</option>
                   <option v-for="dept in departments" :key="dept.id" :value="dept.id">
                     {{ dept.name }}
                   </option>
                 </select>
-              </div>
-              <div class="mb-3">
-                <label class="form-label">Program Name</label>
-                <input v-model="programForm.name" type="text" class="form-control" required />
-              </div>
-              <div class="mb-3">
-                <label class="form-label">Code</label>
-                <input v-model="programForm.code" type="text" class="form-control" maxlength="20" required />
-                <div class="form-text">Short code for internal use (e.g. CS, DS).</div>
-              </div>
+              </FormField>
+              <FormField id="program-name" label="Program Name" required :error="programFe.get('name')" v-slot="f">
+                <input :id="f.id" v-bind="f.attrs" v-model="programForm.name" type="text" class="form-control" :class="f.inputClass" maxlength="255" @input="programFe.clear('name')" />
+              </FormField>
+              <FormField id="program-code" label="Code" required :error="programFe.get('code')" hint="Short code for internal use (e.g. CS, DS). Saved in capitals." v-slot="f">
+                <input :id="f.id" v-bind="f.attrs" v-model="programForm.code" type="text" class="form-control text-uppercase" :class="f.inputClass" maxlength="20" @input="programFe.clear('code')" />
+              </FormField>
               <div class="form-check form-switch">
                 <input id="program-active" v-model="programForm.is_active" class="form-check-input" type="checkbox" />
                 <label class="form-check-label" for="program-active">Active</label>
               </div>
             </div>
             <div class="modal-footer">
-              <button type="button" class="btn btn-outline-secondary" @click="closeProgramModal">Cancel</button>
-              <button type="submit" class="btn btn-primary" :disabled="programSaving">Save</button>
+              <button type="button" class="btn btn-outline-secondary" :disabled="programSaving" @click="close">Cancel</button>
+              <SubmitButton :loading="programSaving">Save</SubmitButton>
             </div>
           </form>
-        </div>
-      </div>
-    </div>
+      </template>
+    </AppModal>
   </div>
 </template>
 
 <script setup>
+import AppModal from '@/components/ui/AppModal.vue'
 import { onMounted, reactive, ref } from 'vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'
@@ -209,6 +202,14 @@ import {
   revokeProgramAccess,
 } from '@/api/programs'
 import api from '@/api/axios'
+import { toast } from '@/composables/useToast'
+import { confirmDialog } from '@/composables/useConfirm'
+import { useFormErrors } from '@/composables/useFormErrors'
+import FormField from '@/components/ui/FormField.vue'
+import SubmitButton from '@/components/ui/SubmitButton.vue'
+
+const deptFe = useFormErrors()
+const programFe = useFormErrors()
 
 const departments = ref([])
 const programs = ref([])
@@ -303,6 +304,7 @@ const openDepartmentCreate = () => {
   deptForm.name = ''
   deptForm.is_active = true
   deptFormError.value = ''
+  deptFe.reset()
   showDeptModal.value = true
 }
 
@@ -311,6 +313,7 @@ const openDepartmentEdit = (dept) => {
   deptForm.name = dept.name
   deptForm.is_active = dept.is_active !== false
   deptFormError.value = ''
+  deptFe.reset()
   showDeptModal.value = true
 }
 
@@ -327,11 +330,13 @@ const saveDepartment = async () => {
     } else {
       await createDepartment(deptForm)
     }
+    toast.success(editingDepartment.value ? `Department ${deptForm.name} updated.` : `Department ${deptForm.name} added.`)
     closeDepartmentModal()
     await loadDepartments()
     await loadPrograms()
   } catch (err) {
-    deptFormError.value = formatApiError(err, 'Save failed.')
+    deptFe.capture(err, 'Save failed.', ['name'])
+    deptFormError.value = deptFe.message.value
   } finally {
     deptSaving.value = false
   }
@@ -344,6 +349,7 @@ const openProgramCreate = () => {
   programForm.code = ''
   programForm.is_active = true
   programFormError.value = ''
+  programFe.reset()
   showProgramModal.value = true
 }
 
@@ -354,6 +360,7 @@ const openProgramEdit = (program) => {
   programForm.code = program.code
   programForm.is_active = program.is_active !== false
   programFormError.value = ''
+  programFe.reset()
   showProgramModal.value = true
 }
 
@@ -370,11 +377,13 @@ const saveProgram = async () => {
     } else {
       await createProgram(programForm)
     }
+    toast.success(editingProgram.value ? `Program ${programForm.name} updated.` : `Program ${programForm.name} added.`)
     closeProgramModal()
     await loadPrograms()
     await loadDepartments()
   } catch (err) {
-    programFormError.value = formatApiError(err, 'Save failed.')
+    programFe.capture(err, 'Save failed.', ['department_id', 'name', 'code'])
+    programFormError.value = programFe.message.value
   } finally {
     programSaving.value = false
   }
@@ -399,6 +408,7 @@ const submitGrant = async () => {
     }
     await grantProgramAccess(grantProgramId.value, faculty.id)
     grantEmail.value = ''
+    toast.success(`${faculty.name} can now access this program.`)
     await loadGrants()
   } catch (err) {
     grantError.value = formatApiError(err, 'Could not grant access.')
@@ -408,9 +418,18 @@ const submitGrant = async () => {
 }
 
 const revokeGrant = async (grant) => {
-  if (!confirm(`Revoke access for ${grant.grantee?.email}?`)) return
+  const who = grant.grantee?.name || grant.grantee?.email || 'This faculty member'
+  const program = programs.value.find((p) => p.id === grantProgramId.value)?.name || 'this program'
+  const ok = await confirmDialog.confirm({
+    title: 'Revoke program access?',
+    message: `${who} will no longer see ${program}'s projects and data. You can grant access again later.`,
+    confirmText: 'Revoke access',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await revokeProgramAccess(grantProgramId.value, grant.id)
+    toast.success(`Access revoked for ${who}.`)
     await loadGrants()
   } catch (err) {
     grantError.value = formatApiError(err, 'Could not revoke access.')

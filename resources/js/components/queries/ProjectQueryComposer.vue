@@ -10,7 +10,7 @@
       </div>
       <div class="col-12">
         <label class="form-label">Message</label>
-        <textarea v-model="form.message" class="form-control" rows="4" required placeholder="Describe the problem or question..."></textarea>
+        <textarea v-model="form.message" maxlength="5000" class="form-control" rows="4" required placeholder="Describe the problem or question..."></textarea>
       </div>
       <div v-if="error" class="col-12">
         <div class="alert alert-danger py-2 mb-0">{{ error }}</div>

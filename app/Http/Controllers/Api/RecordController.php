@@ -44,7 +44,7 @@ class RecordController extends Controller
         $validated = $request->validate([
             'category_id' => ['required', 'exists:categories,id'],
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:15000'],
             'amount' => ['nullable', 'numeric', 'min:0'],
             'record_date' => ['required', 'date'],
         ]);
@@ -82,7 +82,7 @@ class RecordController extends Controller
         $validated = $request->validate([
             'category_id' => ['required', 'exists:categories,id'],
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:15000'],
             'amount' => ['nullable', 'numeric', 'min:0'],
             'record_date' => ['required', 'date'],
         ]);

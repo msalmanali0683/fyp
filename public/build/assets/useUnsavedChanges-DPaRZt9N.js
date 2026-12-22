@@ -1,1 +1,0 @@
-import{u,J as a,a4 as s,an as i}from"./app-olPDdhUB.js";function f(e,t="You have unsaved changes on this page. Leave without saving?"){const r=u(),n=o=>{e()&&(o.preventDefault(),o.returnValue="")};a(()=>window.addEventListener("beforeunload",n)),s(()=>window.removeEventListener("beforeunload",n)),i(()=>!r.isAuthenticated||!e()?!0:window.confirm(t))}export{f as u};

@@ -29,9 +29,9 @@
     <AppCard title="Filter Faculty" class="mb-3">
       <div class="row g-3 align-items-end filter-toolbar">
         <div class="col-md-6">
-          <label class="form-label">Search</label>
+          <label for="faculty-filter-search" class="form-label">Search</label>
           <input
-            v-model="filters.search"
+            id="faculty-filter-search" v-model="filters.search"
             type="search"
             class="form-control"
             placeholder="Name, email, phone..."
@@ -39,8 +39,8 @@
           />
         </div>
         <div class="col-md-3">
-          <label class="form-label">Status</label>
-          <select v-model="filters.status" class="form-select">
+          <label for="faculty-filter-status" class="form-label">Status</label>
+          <select id="faculty-filter-status" v-model="filters.status" class="form-select">
             <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
@@ -48,8 +48,8 @@
           </select>
         </div>
         <div class="col-md-3">
-          <label class="form-label">Program</label>
-          <select v-model="filters.program_id" class="form-select">
+          <label for="faculty-filter-program" class="form-label">Program</label>
+          <select id="faculty-filter-program" v-model="filters.program_id" class="form-select">
             <option value="">All programs</option>
             <option v-for="program in programFilterOptions" :key="program.id" :value="program.id">
               {{ program.name }}
@@ -98,6 +98,7 @@
             type="checkbox"
             role="switch"
             :checked="row.is_supervisor"
+            :aria-label="`Supervisor role for ${row.name}`"
             :disabled="togglingId === row.id"
             @change="toggleFacultyRole(row, 'supervisor')"
           />
@@ -111,6 +112,7 @@
             type="checkbox"
             role="switch"
             :checked="row.is_evaluator"
+            :aria-label="`Evaluator role for ${row.name}`"
             :disabled="togglingId === row.id"
             @change="toggleFacultyRole(row, 'evaluator')"
           />
@@ -120,55 +122,52 @@
         <AppBadge :variant="statusVariant(row.status)">{{ row.status }}</AppBadge>
       </template>
       <template #actions="{ row }">
-        <button type="button" class="action-btn" title="Edit" @click="openEdit(row)">
-          <i class="bi bi-pencil"></i>
+        <button type="button" class="action-btn" title="Edit" :aria-label="`Edit ${row.name}`" @click="openEdit(row)">
+          <i class="bi bi-pencil" aria-hidden="true"></i>
         </button>
-        <button type="button" class="action-btn danger" title="Remove Faculty" @click="removeUser(row)">
-          <i class="bi bi-trash"></i>
+        <button type="button" class="action-btn danger" title="Remove Faculty" :aria-label="`Delete ${row.name}`" @click="removeUser(row)">
+          <i class="bi bi-trash" aria-hidden="true"></i>
         </button>
       </template>
     </DataTable>
   </div>
 
-  <div v-if="showModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-      <div class="modal-content border-0 shadow">
-        <div class="modal-header">
-          <h5 class="modal-title">{{ editingUser ? 'Edit Faculty Member' : 'Add Faculty Member' }}</h5>
-          <button type="button" class="btn-close" @click="closeModal"></button>
-        </div>
+  <AppModal
+    :open="showModal"
+    :title="editingUser ? 'Edit Faculty Member' : 'Add Faculty Member'"
+    size="lg"
+    :track="form"
+    :busy="saving"
+    @close="closeModal"
+  >
+    <template #default="{ close }">
         <form @submit.prevent="saveUser">
           <div class="modal-body">
-            <div v-if="formError" class="alert alert-danger py-2">{{ formError }}</div>
-            <div class="mb-3">
-              <label class="form-label">Name</label>
-              <input v-model="form.name" type="text" class="form-control" required />
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Email</label>
-              <input v-model="form.email" type="email" class="form-control" required />
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Phone</label>
-              <input v-model="form.phone" type="text" class="form-control" />
-            </div>
-            <div v-if="!editingUser" class="mb-3">
-              <label class="form-label">Password</label>
-              <input v-model="form.password" type="password" class="form-control" required />
-            </div>
+            <div v-if="formError" class="alert alert-danger py-2" role="alert">{{ formError }}</div>
+            <FormField id="faculty-name" label="Name" required :error="fe.get('name')" v-slot="f">
+              <input :id="f.id" v-bind="f.attrs" v-model="form.name" type="text" class="form-control" :class="f.inputClass" maxlength="255" @input="fe.clear('name')" />
+            </FormField>
+            <FormField id="faculty-email" label="Email" required :error="fe.get('email')" v-slot="f">
+              <input :id="f.id" v-bind="f.attrs" v-model="form.email" type="email" class="form-control" :class="f.inputClass" maxlength="255" @input="fe.clear('email')" />
+            </FormField>
+            <FormField id="faculty-phone" label="Phone" :error="fe.get('phone')" :hint="PHONE_HINT" v-slot="f">
+              <input :id="f.id" v-bind="f.attrs" v-model="form.phone" type="tel" class="form-control" :class="f.inputClass" maxlength="20" placeholder="03xx-xxxxxxx" @input="fe.clear('phone')" />
+            </FormField>
+            <FormField v-if="!editingUser" id="faculty-password" label="Password" required :error="fe.get('password')" hint="At least 8 characters." v-slot="f">
+              <PasswordInput :id="f.id" v-model="form.password" :invalid="f.invalid" autocomplete="new-password" required @update:model-value="fe.clear('password')" />
+            </FormField>
             <ProgramDepartmentFields
               v-model:department-id="form.department_id"
               v-model:program-id="form.program_id"
               :required="true"
             />
-            <div class="mb-3 mt-3">
-              <label class="form-label">Status</label>
-              <select v-model="form.status" class="form-select">
+            <FormField id="faculty-status" label="Status" wrapper-class="mb-3 mt-3" v-slot="f">
+              <select :id="f.id" v-model="form.status" class="form-select">
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
                 <option value="suspended">Suspended</option>
               </select>
-            </div>
+            </FormField>
             <UserAccessFields
               v-model:roles="form.roles"
               v-model:direct-permissions="form.direct_permissions"
@@ -179,30 +178,28 @@
             />
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" @click="closeModal">Cancel</button>
-            <button type="submit" class="btn btn-primary" :disabled="saving">Save</button>
+            <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="close">Cancel</button>
+            <SubmitButton :loading="saving">Save</SubmitButton>
           </div>
         </form>
-      </div>
-    </div>
-  </div>
+    </template>
+  </AppModal>
 
-  <div v-if="showImportModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content border-0 shadow">
-        <div class="modal-header">
-          <h5 class="modal-title">Import Faculty</h5>
-          <button type="button" class="btn-close" @click="closeImportModal"></button>
-        </div>
+  <AppModal
+    :open="showImportModal"
+    title="Import Faculty"
+    @close="closeImportModal"
+  >
         <div class="modal-body">
           <p class="text-muted small">Assign imported faculty to a program. Each new account gets its own random password, shown after the import.</p>
-          <label class="form-label">Program</label>
-          <select v-model="importProgramId" class="form-select" required>
+          <label for="faculty-import-program" class="form-label">Program <span class="text-danger" aria-hidden="true">*</span></label>
+          <select id="faculty-import-program" v-model="importProgramId" class="form-select" required>
             <option :value="null">Select program</option>
             <option v-for="program in programFilterOptions" :key="program.id" :value="program.id">
               {{ program.name }}
             </option>
           </select>
+          <div class="form-text">Next you choose the file (.xlsx, .xls or .csv, up to 5 MB).</div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" @click="closeImportModal">Cancel</button>
@@ -210,24 +207,24 @@
             Choose File
           </button>
         </div>
-      </div>
-    </div>
-  </div>
+  </AppModal>
 
-  <div v-if="showImportResult" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-      <div class="modal-content border-0 shadow">
-        <div class="modal-header">
-          <h5 class="modal-title">Faculty Import Results</h5>
-          <button type="button" class="btn-close" @click="closeImportResult"></button>
-        </div>
+  <AppModal
+    :open="showImportResult"
+    title="Faculty Import Results"
+    size="lg"
+    :dirty="importHasUnsavedPasswords"
+    :close-warning="PASSWORDS_CLOSE_WARNING"
+    @close="closeImportResult"
+  >
+    <template #default="{ close }">
         <div class="modal-body">
           <div v-if="importResultMessage" class="alert alert-info py-2">{{ importResultMessage }}</div>
           <div v-if="importCreated.some((r) => r.temporary_password)" class="alert alert-warning py-2 d-flex flex-wrap align-items-center gap-2">
             <span class="small flex-grow-1">
               New accounts got a random temporary password. It is shown only now; download it and share it with each person.
             </span>
-            <button type="button" class="btn btn-sm btn-warning" @click="downloadCredentialsCsv(importCreated, 'faculty-credentials.csv')">
+            <button type="button" class="btn btn-sm btn-warning" @click="downloadImportCredentials">
               Download credentials (CSV)
             </button>
           </div>
@@ -283,14 +280,14 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-primary" @click="closeImportResult">Done</button>
+          <button type="button" class="btn btn-primary" @click="close">Done</button>
         </div>
-      </div>
-    </div>
-  </div>
+    </template>
+  </AppModal>
 </template>
 
 <script setup>
+import AppModal from '@/components/ui/AppModal.vue'
 import { usePagedList } from '@/composables/usePagedList'
 import { downloadCredentialsCsv } from '@/utils/credentials'
 import { avatarDataUrl } from '@/utils/avatar'
@@ -303,6 +300,12 @@ import ProgramDepartmentFields from '@/components/admin/ProgramDepartmentFields.
 import { formatApiError } from '@/utils/apiErrors'
 import { toast } from '@/composables/useToast'
 import { checkUpload } from '@/utils/uploads'
+import { confirmDialog } from '@/composables/useConfirm'
+import { useFormErrors } from '@/composables/useFormErrors'
+import FormField from '@/components/ui/FormField.vue'
+import SubmitButton from '@/components/ui/SubmitButton.vue'
+import PasswordInput from '@/components/ui/PasswordInput.vue'
+import { PASSWORDS_CLOSE_WARNING, PHONE_HINT, useDebouncedSearch } from '@/utils/forms'
 import {
   fetchFacultyUsers,
   createFacultyUser,
@@ -316,6 +319,8 @@ import { STAFF_ROLES } from '@/utils/roles'
 import { useAuthStore } from '@/stores/auth'
 
 const authStore = useAuthStore()
+const fe = useFormErrors()
+const USER_FIELDS = ['name', 'email', 'phone', 'password']
 
 const permissionGroups = ref([])
 const showModal = ref(false)
@@ -327,6 +332,10 @@ const importProgramId = ref(null)
 const importResultMessage = ref('')
 const importCreated = ref([])
 const importErrors = ref([])
+const credentialsSaved = ref(false)
+const importHasUnsavedPasswords = computed(
+  () => !credentialsSaved.value && importCreated.value.some((row) => row.temporary_password)
+)
 const editingUser = ref(null)
 const saving = ref(false)
 const formError = ref('')
@@ -385,13 +394,16 @@ const list = usePagedList((paging) => fetchFacultyUsers({ ...buildParams(), ...p
 const users = list.rows
 const loadUsers = (page) => list.load(page)
 
-const applyFilters = () => loadUsers(1)
+const applyFilters = useDebouncedSearch(
+  () => [filters.search, filters.status, filters.program_id],
+  () => loadUsers(1)
+)
 
 const resetFilters = () => {
   filters.search = ''
   filters.status = ''
   filters.program_id = ''
-  loadUsers(1)
+  // The filter watcher reloads the list.
 }
 
 const resetForm = () => {
@@ -405,6 +417,7 @@ const resetForm = () => {
   form.direct_permissions = []
   form.status = 'active'
   formError.value = ''
+  fe.reset()
 }
 
 const openCreate = () => {
@@ -424,6 +437,7 @@ const openEdit = (user) => {
   form.direct_permissions = [...(user.direct_permissions || [])]
   form.status = user.status
   formError.value = ''
+  fe.reset()
   showModal.value = true
 }
 
@@ -468,10 +482,12 @@ const saveUser = async () => {
     } else {
       await createFacultyUser({ ...payload, password: form.password })
     }
+    toast.success(editingUser.value ? `${form.name} updated.` : `${form.name} added.`)
     closeModal()
     await loadUsers()
   } catch (err) {
-    formError.value = formatApiError(err, 'Save failed.')
+    fe.capture(err, 'Save failed.', USER_FIELDS)
+    formError.value = fe.message.value
   } finally {
     saving.value = false
   }
@@ -513,13 +529,25 @@ const removeUser = async (user) => {
     toast.warning('Remove supervisor or evaluator role first from the Supervisors or Evaluators tab.')
     return
   }
-  if (!confirm(`Remove faculty member ${user.name}?`)) return
+  const ok = await confirmDialog.confirm({
+    title: 'Delete faculty account?',
+    message: `This deletes ${user.name}'s account (${user.email}) and they lose access immediately. This can't be undone.`,
+    confirmText: 'Delete account',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await deleteFacultyUser(user.id)
+    toast.success(`${user.name} deleted.`)
     await loadUsers()
   } catch (err) {
-    toast.error(err.response?.data?.message || 'Delete failed.')
+    toast.error(formatApiError(err, 'Delete failed.'))
   }
+}
+
+const downloadImportCredentials = () => {
+  downloadCredentialsCsv(importCreated.value, 'faculty-credentials.csv')
+  credentialsSaved.value = true
 }
 
 const downloadTemplate = async () => {
@@ -564,6 +592,7 @@ const handleImportFile = async (event) => {
     importResultMessage.value = response.message || 'Import completed.'
     importCreated.value = response.data?.created || []
     importErrors.value = response.data?.errors || []
+    credentialsSaved.value = false
     showImportResult.value = true
     await loadUsers()
   } catch (err) {

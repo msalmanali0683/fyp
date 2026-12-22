@@ -45,7 +45,7 @@
       <div v-if="canEdit" class="row g-3">
         <div class="col-12">
           <label class="form-label">Submission Notes</label>
-          <textarea v-model="content" class="form-control" rows="4" placeholder="Optional notes about this phase submission"></textarea>
+          <textarea v-model="content" maxlength="15000" class="form-control" rows="4" placeholder="Optional notes about this phase submission"></textarea>
         </div>
         <div class="col-12">
           <label class="form-label">{{ deliverableFileUrl ? 'Replace Phase File (PDF)' : 'Phase File (PDF)' }}</label>

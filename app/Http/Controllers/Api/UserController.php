@@ -111,7 +111,7 @@ class UserController extends Controller
     {
         $validated = $request->validate(array_merge([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'unique:users,email'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['nullable', 'string', 'max:20'],
             'password' => ['required', Password::defaults()],
             'status' => ['nullable', Rule::in(['active', 'inactive', 'suspended'])],
@@ -193,7 +193,7 @@ class UserController extends Controller
 
         $validated = $request->validate(array_merge([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', Rule::unique('users')->ignore($user->id)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:20'],
             'status' => ['nullable', Rule::in(['active', 'inactive', 'suspended'])],
             'registration_no' => ['nullable', 'string', 'max:50', Rule::unique('users', 'registration_no')->ignore($user->id)],

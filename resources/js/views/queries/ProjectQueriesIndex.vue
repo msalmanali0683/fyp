@@ -62,13 +62,11 @@
       </div>
     </AppCard>
 
-    <div v-if="composerModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-          <div class="modal-header">
-            <h5 class="modal-title">Raise a Query</h5>
-            <button type="button" class="btn-close" @click="composerModal = false"></button>
-          </div>
+    <AppModal
+      :open="composerModal"
+      title="Raise a Query"
+      @close="composerModal = false"
+    >
           <div class="modal-body">
             <div v-if="isStaffRaiser" class="alert alert-info py-2 mb-3 small">
               This query will be visible to the selected project's student team and can be answered by any of them.
@@ -81,27 +79,23 @@
               @submit="onCreateQuery"
             />
           </div>
-        </div>
-      </div>
-    </div>
+    </AppModal>
 
-    <div v-if="threadModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-      <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 shadow">
-          <div class="modal-header">
-            <h5 class="modal-title">Query</h5>
-            <button type="button" class="btn-close" @click="threadModal = false"></button>
-          </div>
+    <AppModal
+      :open="threadModal"
+      title="Query"
+      size="lg"
+      @close="threadModal = false"
+    >
           <div class="modal-body">
             <ProjectQueryThread v-if="activeQuery" :query="activeQuery" @updated="onQueryUpdated" />
           </div>
-        </div>
-      </div>
-    </div>
+    </AppModal>
   </div>
 </template>
 
 <script setup>
+import AppModal from '@/components/ui/AppModal.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import AppCard from '@/components/ui/AppCard.vue'

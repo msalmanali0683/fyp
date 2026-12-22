@@ -11,9 +11,9 @@
     <AppCard title="Filter Students" class="mb-3">
       <div class="row g-3 align-items-end filter-toolbar">
         <div class="col-md-5">
-          <label class="form-label">Search</label>
+          <label for="students-search" class="form-label">Search</label>
           <input
-            v-model="filters.search"
+            id="students-search" v-model="filters.search"
             type="search"
             class="form-control"
             placeholder="Name, email, SAP ID..."
@@ -21,8 +21,8 @@
           />
         </div>
         <div class="col-md-3">
-          <label class="form-label">Status</label>
-          <select v-model="filters.status" class="form-select">
+          <label for="students-status" class="form-label">Status</label>
+          <select id="students-status" v-model="filters.status" class="form-select">
             <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
@@ -30,24 +30,24 @@
           </select>
         </div>
         <div class="col-md-2">
-          <label class="form-label">Proposal Enrolled</label>
-          <select v-model="filters.is_proposal_enrolled" class="form-select">
+          <label for="students-enrolled" class="form-label">Proposal Enrolled</label>
+          <select id="students-enrolled" v-model="filters.is_proposal_enrolled" class="form-select">
             <option value="">All</option>
             <option value="1">Enrolled</option>
             <option value="0">Not enrolled</option>
           </select>
         </div>
         <div class="col-md-2">
-          <label class="form-label">Team Status</label>
-          <select v-model="filters.in_team" class="form-select">
+          <label for="students-team" class="form-label">Team Status</label>
+          <select id="students-team" v-model="filters.in_team" class="form-select">
             <option value="">All</option>
             <option value="1">In team</option>
             <option value="0">Not in team</option>
           </select>
         </div>
         <div class="col-md-4">
-          <label class="form-label">Program</label>
-          <select v-model="filters.program_id" class="form-select">
+          <label for="students-program" class="form-label">Program</label>
+          <select id="students-program" v-model="filters.program_id" class="form-select">
             <option value="">All programs</option>
             <option v-for="program in programFilterOptions" :key="program.id" :value="program.id">
               {{ program.name }}
@@ -55,8 +55,8 @@
           </select>
         </div>
         <div class="col-md-4">
-          <label class="form-label">Proposal Session</label>
-          <select v-model="filters.session" class="form-select">
+          <label for="students-session" class="form-label">Proposal Session</label>
+          <select id="students-session" v-model="filters.session" class="form-select">
             <option value="">All sessions</option>
             <option v-for="session in sessionFilterOptions" :key="session.id" :value="session.code">
               {{ session.name }} ({{ session.code }})
@@ -128,14 +128,15 @@
           :to="`/projects/${row.team_status.project_id}`"
           class="action-btn"
           title="View Project"
+          :aria-label="`View project of ${row.name}`"
         >
-          <i class="bi bi-eye"></i>
+          <i class="bi bi-eye" aria-hidden="true"></i>
         </router-link>
-        <button type="button" class="action-btn" title="Edit" @click="openEdit(row)">
-          <i class="bi bi-pencil"></i>
+        <button type="button" class="action-btn" title="Edit" :aria-label="`Edit ${row.name}`" @click="openEdit(row)">
+          <i class="bi bi-pencil" aria-hidden="true"></i>
         </button>
-        <button type="button" class="action-btn danger" title="Delete" @click="removeStudent(row)">
-          <i class="bi bi-trash"></i>
+        <button type="button" class="action-btn danger" title="Delete" :aria-label="`Delete ${row.name}`" @click="removeStudent(row)">
+          <i class="bi bi-trash" aria-hidden="true"></i>
         </button>
       </template>
     </DataTable>
@@ -148,37 +149,34 @@
     />
   </div>
 
-  <div v-if="showModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,.45)">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-      <div class="modal-content border-0 shadow">
-        <div class="modal-header">
-          <h5 class="modal-title">{{ editingStudent ? 'Edit Student' : 'Add Student' }}</h5>
-          <button type="button" class="btn-close" @click="closeModal"></button>
-        </div>
+  <AppModal
+    :open="showModal"
+    :title="editingStudent ? 'Edit Student' : 'Add Student'"
+    size="lg"
+    :track="form"
+    :busy="saving"
+    @close="closeModal"
+  >
+    <template #default="{ close }">
         <form @submit.prevent="saveStudent">
           <div class="modal-body">
-            <div v-if="formError" class="alert alert-danger py-2">{{ formError }}</div>
+            <div v-if="formError" class="alert alert-danger py-2" role="alert">{{ formError }}</div>
             <div class="row g-3">
-              <div class="col-md-6">
-                <label class="form-label">Name</label>
-                <input v-model="form.name" type="text" class="form-control" required />
-              </div>
-              <div class="col-md-6">
-                <label class="form-label">SAP ID (Roll No)</label>
-                <input v-model="form.registration_no" type="text" class="form-control" placeholder="SAP-2024-011" />
-              </div>
-              <div class="col-md-6">
-                <label class="form-label">Email</label>
-                <input v-model="form.email" type="email" class="form-control" required />
-              </div>
-              <div class="col-md-6">
-                <label class="form-label">Phone</label>
-                <input v-model="form.phone" type="text" class="form-control" />
-              </div>
-              <div class="col-md-6">
-                <label class="form-label">Father Name</label>
-                <input v-model="form.father_name" type="text" class="form-control" />
-              </div>
+              <FormField id="student-name" label="Name" required :error="fe.get('name')" wrapper-class="col-md-6" v-slot="f">
+                <input :id="f.id" v-bind="f.attrs" v-model="form.name" type="text" class="form-control" :class="f.inputClass" maxlength="255" @input="fe.clear('name')" />
+              </FormField>
+              <FormField id="student-sap" label="SAP ID (Roll No)" :error="fe.get('registration_no')" wrapper-class="col-md-6" v-slot="f">
+                <input :id="f.id" v-bind="f.attrs" v-model="form.registration_no" type="text" class="form-control" :class="f.inputClass" maxlength="50" placeholder="SAP-2024-011" @input="fe.clear('registration_no')" />
+              </FormField>
+              <FormField id="student-email" label="Email" required :error="fe.get('email')" wrapper-class="col-md-6" v-slot="f">
+                <input :id="f.id" v-bind="f.attrs" v-model="form.email" type="email" class="form-control" :class="f.inputClass" maxlength="255" @input="fe.clear('email')" />
+              </FormField>
+              <FormField id="student-phone" label="Phone" :error="fe.get('phone')" :hint="PHONE_HINT" wrapper-class="col-md-6" v-slot="f">
+                <input :id="f.id" v-bind="f.attrs" v-model="form.phone" type="tel" class="form-control" :class="f.inputClass" maxlength="20" placeholder="03xx-xxxxxxx" @input="fe.clear('phone')" />
+              </FormField>
+              <FormField id="student-father" label="Father Name" :error="fe.get('father_name')" wrapper-class="col-md-6" v-slot="f">
+                <input :id="f.id" v-bind="f.attrs" v-model="form.father_name" type="text" class="form-control" :class="f.inputClass" maxlength="255" @input="fe.clear('father_name')" />
+              </FormField>
               <div class="col-12">
                 <ProgramDepartmentFields
                   v-model:department-id="form.department_id"
@@ -195,18 +193,16 @@
                   hint="Choose the proposal session created for this student's program."
                 />
               </div>
-              <div v-if="!editingStudent" class="col-md-6">
-                <label class="form-label">Password</label>
-                <input v-model="form.password" type="password" class="form-control" required />
-              </div>
-              <div class="col-md-6">
-                <label class="form-label">Status</label>
-                <select v-model="form.status" class="form-select">
+              <FormField v-if="!editingStudent" id="student-password" label="Password" required :error="fe.get('password')" hint="At least 8 characters." wrapper-class="col-md-6" v-slot="f">
+                <PasswordInput :id="f.id" v-model="form.password" :invalid="f.invalid" autocomplete="new-password" required @update:model-value="fe.clear('password')" />
+              </FormField>
+              <FormField id="student-status" label="Status" wrapper-class="col-md-6" v-slot="f">
+                <select :id="f.id" v-model="form.status" class="form-select">
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
                   <option value="suspended">Suspended</option>
                 </select>
-              </div>
+              </FormField>
               <div class="col-md-6">
                 <label class="form-label d-block">Proposal Enrollment</label>
                 <div class="form-check form-switch mt-2">
@@ -226,13 +222,12 @@
             />
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" @click="closeModal">Cancel</button>
-            <button type="submit" class="btn btn-primary" :disabled="saving">Save</button>
+            <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="close">Cancel</button>
+            <SubmitButton :loading="saving">Save</SubmitButton>
           </div>
         </form>
-      </div>
-    </div>
-  </div>
+    </template>
+  </AppModal>
 </template>
 
 <script setup>
@@ -254,8 +249,17 @@ import { fetchProposalSessionOptions } from '@/api/proposalSessions'
 import { STUDENT_ROLE_OPTIONS, roleLabel } from '@/utils/roles'
 import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/composables/useToast'
+import { confirmDialog } from '@/composables/useConfirm'
+import { useFormErrors } from '@/composables/useFormErrors'
+import AppModal from '@/components/ui/AppModal.vue'
+import FormField from '@/components/ui/FormField.vue'
+import SubmitButton from '@/components/ui/SubmitButton.vue'
+import PasswordInput from '@/components/ui/PasswordInput.vue'
+import { PHONE_HINT, useDebouncedSearch } from '@/utils/forms'
 
 const authStore = useAuthStore()
+const fe = useFormErrors()
+const STUDENT_FIELDS = ['name', 'email', 'phone', 'password', 'registration_no', 'father_name']
 
 const permissionGroups = ref([])
 const sessionOptions = ref([])
@@ -345,7 +349,10 @@ const list = usePagedList((paging) => fetchStudents({ ...buildParams(), ...pagin
 const students = list.rows
 const loadStudents = (page) => list.load(page)
 
-const applyFilters = () => loadStudents(1)
+const applyFilters = useDebouncedSearch(
+  () => [filters.search, filters.status, filters.is_proposal_enrolled, filters.in_team, filters.program_id, filters.session],
+  () => loadStudents(1)
+)
 
 const resetFilters = () => {
   filters.search = ''
@@ -354,7 +361,7 @@ const resetFilters = () => {
   filters.in_team = ''
   filters.program_id = ''
   filters.session = ''
-  loadStudents(1)
+  // The filter watcher reloads the list.
 }
 
 const resetForm = () => {
@@ -374,6 +381,7 @@ const resetForm = () => {
   form.direct_permissions = []
   form.status = 'active'
   formError.value = ''
+  fe.reset()
 }
 
 const loadSessionOptions = async (programId = null) => {
@@ -410,6 +418,7 @@ const openEdit = (student) => {
   form.direct_permissions = []
   form.status = student.status
   formError.value = ''
+  fe.reset()
   showModal.value = true
   loadSessionOptions(form.program_id)
 }
@@ -453,22 +462,34 @@ const saveStudent = async () => {
     } else {
       await createStudent({ ...payload, password: form.password })
     }
+    toast.success(editingStudent.value ? `${form.name} updated.` : `${form.name} added.`)
     closeModal()
     await loadStudents()
   } catch (err) {
-    formError.value = formatApiError(err, 'Save failed.')
+    fe.capture(err, 'Save failed.', STUDENT_FIELDS)
+    formError.value = fe.message.value
   } finally {
     saving.value = false
   }
 }
 
 const removeStudent = async (student) => {
-  if (!confirm(`Delete student ${student.name}?`)) return
+  const team = student.team_status?.project_title
+  const ok = await confirmDialog.confirm({
+    title: 'Delete student?',
+    message: `${student.name} (${student.registration_no || student.email}) will lose access immediately.`
+      + (team ? ` They are a member of "${team}".` : '')
+      + ' This can\'t be undone.',
+    confirmText: 'Delete student',
+    variant: 'danger',
+  })
+  if (!ok) return
   try {
     await deleteStudent(student.id)
+    toast.success(`${student.name} deleted.`)
     await loadStudents()
   } catch (err) {
-    toast.error(err.response?.data?.message || 'Delete failed.')
+    toast.error(formatApiError(err, 'Delete failed.'))
   }
 }
 
