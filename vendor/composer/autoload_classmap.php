@@ -39,6 +39,7 @@ return array(
     'App\\Http\\Controllers\\Api\\SupervisorController' => $baseDir . '/app/Http/Controllers/Api/SupervisorController.php',
     'App\\Http\\Controllers\\Api\\UserController' => $baseDir . '/app/Http/Controllers/Api/UserController.php',
     'App\\Http\\Controllers\\Controller' => $baseDir . '/app/Http/Controllers/Controller.php',
+    'App\\Http\\Controllers\\ProjectFileController' => $baseDir . '/app/Http/Controllers/ProjectFileController.php',
     'App\\Http\\Middleware\\EnsureUserIsActive' => $baseDir . '/app/Http/Middleware/EnsureUserIsActive.php',
     'App\\Http\\Requests\\Auth\\ForgotPasswordRequest' => $baseDir . '/app/Http/Requests/Auth/ForgotPasswordRequest.php',
     'App\\Http\\Requests\\Auth\\LoginRequest' => $baseDir . '/app/Http/Requests/Auth/LoginRequest.php',

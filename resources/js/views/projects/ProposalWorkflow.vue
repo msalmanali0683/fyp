@@ -1630,7 +1630,7 @@ import {
   downloadPhaseCertificate,
 } from '@/api/projects'
 import { formatApiError } from '@/utils/apiErrors'
-import { storageUrl } from '@/utils/baseUrl'
+import { appUrl } from '@/utils/baseUrl'
 import {
   fetchProposalSettings,
   fetchEligibleMembers,
@@ -1953,7 +1953,7 @@ const proposalPhase = computed(() => project.value?.phases?.find((p) => p.phase 
 const proposalDocumentUrl = computed(() => {
   const phase = proposalPhase.value
   if (!phase) return null
-  return storageUrl(phase.attachment || phase.attachment_url)
+  return appUrl(phase.attachment_url)
 })
 
 const isAssignedEvaluatorView = computed(() =>

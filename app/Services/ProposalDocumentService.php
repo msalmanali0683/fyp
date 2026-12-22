@@ -11,7 +11,7 @@ class ProposalDocumentService
 {
     public function disk(): string
     {
-        return config('fyp.proposal.document_disk', 'public');
+        return config('fyp.proposal.document_disk', 'local');
     }
 
     public function directory(int $projectId): string
@@ -36,7 +36,6 @@ class ProposalDocumentService
         return [
             'path' => $path,
             'original_name' => $file->getClientOriginalName(),
-            'url' => Storage::disk($this->disk())->url($path),
         ];
     }
 
@@ -54,15 +53,6 @@ class ProposalDocumentService
         if ($path && Storage::disk($this->disk())->exists($path)) {
             Storage::disk($this->disk())->delete($path);
         }
-    }
-
-    public function url(?string $path): ?string
-    {
-        if (! $path) {
-            return null;
-        }
-
-        return Storage::disk($this->disk())->url($path);
     }
 
     protected function assertPdf(UploadedFile $file): void

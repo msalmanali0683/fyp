@@ -654,6 +654,7 @@ class ComposerStaticInit2cdbcf25872fa17519b7b7c0c1c1d8c0
         'App\\Http\\Controllers\\Api\\SupervisorController' => __DIR__ . '/../..' . '/app/Http/Controllers/Api/SupervisorController.php',
         'App\\Http\\Controllers\\Api\\UserController' => __DIR__ . '/../..' . '/app/Http/Controllers/Api/UserController.php',
         'App\\Http\\Controllers\\Controller' => __DIR__ . '/../..' . '/app/Http/Controllers/Controller.php',
+        'App\\Http\\Controllers\\ProjectFileController' => __DIR__ . '/../..' . '/app/Http/Controllers/ProjectFileController.php',
         'App\\Http\\Middleware\\EnsureUserIsActive' => __DIR__ . '/../..' . '/app/Http/Middleware/EnsureUserIsActive.php',
         'App\\Http\\Requests\\Auth\\ForgotPasswordRequest' => __DIR__ . '/../..' . '/app/Http/Requests/Auth/ForgotPasswordRequest.php',
         'App\\Http\\Requests\\Auth\\LoginRequest' => __DIR__ . '/../..' . '/app/Http/Requests/Auth/LoginRequest.php',

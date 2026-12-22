@@ -24,7 +24,7 @@ class ProjectPurgeService
                 ->where('status', 'active')
                 ->update(['status' => 'removed']);
 
-            Storage::disk(config('fyp.proposal.document_disk', 'public'))
+            Storage::disk(config('fyp.proposal.document_disk', 'local'))
                 ->deleteDirectory('proposals/'.$project->id);
 
             $title = $project->title;

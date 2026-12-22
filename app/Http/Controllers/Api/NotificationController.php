@@ -17,7 +17,7 @@ class NotificationController extends Controller
     {
         $notifications = Notification::where('user_id', $request->user()->id)
             ->latest()
-            ->paginate($request->integer('per_page', 10));
+            ->paginate($this->perPage($request, 10));
 
         return $this->success([
             'notifications' => $notifications->items(),

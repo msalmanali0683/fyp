@@ -93,7 +93,7 @@ import AppBadge from '@/components/ui/AppBadge.vue'
 import ProposalPdfPreview from '@/components/proposal/ProposalPdfPreview.vue'
 import { submitPhase, updatePhase, uploadPhaseAttachment } from '@/api/projects'
 import { formatApiError } from '@/utils/apiErrors'
-import { storageUrl } from '@/utils/baseUrl'
+import { appUrl } from '@/utils/baseUrl'
 
 const props = defineProps({
   project: { type: Object, required: true },
@@ -114,7 +114,7 @@ const phaseRow = computed(() => {
 
 const deliverableFileUrl = computed(() => {
   if (!phaseRow.value) return null
-  return storageUrl(phaseRow.value.attachment || phaseRow.value.attachment_url)
+  return appUrl(phaseRow.value.attachment_url)
 })
 
 const canEdit = computed(() => {

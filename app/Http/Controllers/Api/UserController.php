@@ -5,7 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\SyncsUserAccess;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
+use App\Models\EvaluatorReview;
 use App\Models\Program;
+use App\Models\Project;
+use App\Models\ProjectEvaluator;
+use App\Models\ProjectMember;
 use App\Models\User;
 use App\Services\ActivityLogService;
 use App\Services\FacultyImportService;
@@ -17,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 
 class UserController extends Controller
 {
@@ -84,7 +89,7 @@ class UserController extends Controller
                 $this->programScope->scopeUsers($q, $request->user());
             })
             ->latest()
-            ->paginate($request->integer('per_page', 10));
+            ->paginate($this->perPage($request, 10));
 
         return $this->success([
             'users' => UserResource::collection($users),
@@ -116,6 +121,11 @@ class UserController extends Controller
         ], $this->accessRules()));
 
         $this->assertValidAccessPayload($validated);
+        $this->assertCanAssignAccess($request->user(), $validated, []);
+
+        if (! empty($validated['program_id'])) {
+            $this->programScope->assertCanManageProgram($request->user(), (int) $validated['program_id']);
+        }
 
         $user = User::create([
             'name' => $validated['name'],
@@ -157,8 +167,12 @@ class UserController extends Controller
         ], 'User created successfully.', 201);
     }
 
-    public function show(User $user): JsonResponse
+    public function show(Request $request, User $user): JsonResponse
     {
+        if (! $this->canManageUser($request->user(), $user)) {
+            return $this->error('You do not have access to this user.', 403);
+        }
+
         return $this->success([
             'user' => new UserResource($user->load(['roles', 'permissions'])),
         ]);
@@ -166,6 +180,12 @@ class UserController extends Controller
 
     public function update(Request $request, User $user): JsonResponse
     {
+        $actor = $request->user();
+
+        if (! $this->canManageUser($actor, $user)) {
+            return $this->error('You do not have access to this user.', 403);
+        }
+
         $validated = $request->validate(array_merge([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', Rule::unique('users')->ignore($user->id)],
@@ -187,7 +207,20 @@ class UserController extends Controller
                 : null;
         }
 
-        $this->assertValidAccessPayload($validated, $user->getRoleNames()->toArray());
+        $existingRoles = $user->getRoleNames()->toArray();
+
+        $this->assertValidAccessPayload($validated, $existingRoles);
+        $this->assertCanAssignAccess(
+            $actor,
+            $validated,
+            $existingRoles,
+            $user->getDirectPermissions()->pluck('name')->all()
+        );
+        $this->assertNotChangingOwnAccess($actor, $user, $validated, $existingRoles);
+
+        if (! empty($validated['program_id'])) {
+            $this->programScope->assertCanManageProgram($actor, (int) $validated['program_id']);
+        }
 
         DB::transaction(function () use ($user, $validated) {
             $user->update(collect($validated)->except(['roles', 'role', 'permissions'])->toArray());
@@ -215,10 +248,34 @@ class UserController extends Controller
         ], 'User updated successfully.');
     }
 
-    public function destroy(User $user): JsonResponse
+    public function destroy(Request $request, User $user): JsonResponse
     {
+        $actor = $request->user();
+
+        if (! $this->canManageUser($actor, $user)) {
+            return $this->error('You do not have access to this user.', 403);
+        }
+
+        if ($user->is($actor)) {
+            return $this->error('You cannot delete your own account.', 422);
+        }
+
         if ($user->hasRole('fyp-committee-head')) {
             return $this->error('FYP Committee Head account cannot be deleted.', 403);
+        }
+
+        if ($user->hasRole('admin') && $this->activeAdminCount() <= 1) {
+            return $this->error('This is the last active admin account and cannot be deleted.', 422);
+        }
+
+        $links = $this->linkedRecordSummary($user);
+
+        if ($links !== []) {
+            return $this->error(
+                'This user cannot be deleted because they are linked to '.implode(', ', $links)
+                .'. Deleting them would also delete that history. Set their status to Inactive instead.',
+                422
+            );
         }
 
         ActivityLogService::log('delete', 'users', "Deleted user {$user->email}");
@@ -229,9 +286,25 @@ class UserController extends Controller
 
     public function updateStatus(Request $request, User $user): JsonResponse
     {
+        $actor = $request->user();
+
+        if (! $this->canManageUser($actor, $user)) {
+            return $this->error('You do not have access to this user.', 403);
+        }
+
         $validated = $request->validate([
             'status' => ['required', Rule::in(['active', 'inactive', 'suspended'])],
         ]);
+
+        if ($validated['status'] !== 'active') {
+            if ($user->is($actor)) {
+                return $this->error('You cannot deactivate or suspend your own account.', 422);
+            }
+
+            if ($user->hasRole('admin') && $user->status === 'active' && $this->activeAdminCount() <= 1) {
+                return $this->error('This is the last active admin account and must stay active.', 422);
+            }
+        }
 
         $user->update($validated);
 
@@ -274,5 +347,154 @@ class UserController extends Controller
     public function facultyImportTemplate(FacultyImportService $facultyImportService)
     {
         return $facultyImportService->templateResponse();
+    }
+
+    /**
+     * Roles only a global admin may grant or take away.
+     */
+    private const PRIVILEGED_ROLES = ['admin', 'fyp-committee-head'];
+
+    /**
+     * Global admins manage everyone. Anyone else (a program committee head)
+     * manages only users inside their own programs, never a global admin.
+     */
+    private function canManageUser(User $actor, User $target): bool
+    {
+        if ($this->programScope->isGlobalAdmin($actor)) {
+            return true;
+        }
+
+        if ($target->is($actor)) {
+            return true;
+        }
+
+        if ($target->hasRole('admin')) {
+            return false;
+        }
+
+        $query = User::query()->whereKey($target->id);
+        $this->programScope->scopeUsers($query, $actor);
+
+        return $query->exists();
+    }
+
+    /**
+     * Stops privilege escalation: only a global admin may add or remove the
+     * admin / committee-head roles, and non-admins may only hand out direct
+     * permissions they hold themselves.
+     */
+    private function assertCanAssignAccess(User $actor, array $validated, array $existingRoles, array $existingPermissions = []): void
+    {
+        if ($this->programScope->isGlobalAdmin($actor)) {
+            return;
+        }
+
+        $requestedRoles = $this->resolveRoles($validated);
+
+        if ($requestedRoles !== []) {
+            $before = array_values(array_intersect($existingRoles, self::PRIVILEGED_ROLES));
+            $after = array_values(array_intersect($requestedRoles, self::PRIVILEGED_ROLES));
+            sort($before);
+            sort($after);
+
+            if ($before !== $after) {
+                throw ValidationException::withMessages([
+                    'roles' => ['Only a global admin can grant or remove the Admin or FYP Committee Head role.'],
+                ]);
+            }
+        }
+
+        $added = array_diff($validated['permissions'] ?? [], $existingPermissions);
+        $notHeld = array_values(array_filter(
+            $added,
+            fn (string $permission) => ! $actor->hasPermissionTo($permission)
+        ));
+
+        if ($notHeld !== []) {
+            throw ValidationException::withMessages([
+                'permissions' => ['You can only grant permissions you hold yourself: '.implode(', ', $notHeld).'.'],
+            ]);
+        }
+    }
+
+    /**
+     * Nobody may change their own roles or status through user management;
+     * that prevents self-escalation and accidental self-lockout.
+     */
+    private function assertNotChangingOwnAccess(User $actor, User $target, array $validated, array $existingRoles): void
+    {
+        if (! $target->is($actor)) {
+            return;
+        }
+
+        $requestedRoles = $this->resolveRoles($validated);
+
+        if ($requestedRoles !== []) {
+            $current = $existingRoles;
+            sort($current);
+            sort($requestedRoles);
+
+            if ($current !== $requestedRoles) {
+                throw ValidationException::withMessages([
+                    'roles' => ['You cannot change your own roles.'],
+                ]);
+            }
+        }
+
+        if (array_key_exists('permissions', $validated)) {
+            $current = $target->getDirectPermissions()->pluck('name')->sort()->values()->all();
+            $requested = collect($validated['permissions'] ?? [])->sort()->values()->all();
+
+            if ($current !== $requested) {
+                throw ValidationException::withMessages([
+                    'permissions' => ['You cannot change your own permissions.'],
+                ]);
+            }
+        }
+
+        if (! empty($validated['status']) && $validated['status'] !== $target->status) {
+            throw ValidationException::withMessages([
+                'status' => ['You cannot change your own account status.'],
+            ]);
+        }
+    }
+
+    private function activeAdminCount(): int
+    {
+        return User::role('admin')->where('status', 'active')->count();
+    }
+
+    /**
+     * Records that a hard delete would cascade away (FKs on projects,
+     * evaluator reviews, …) or silently orphan (supervised projects).
+     *
+     * @return array<int, string>
+     */
+    private function linkedRecordSummary(User $user): array
+    {
+        $links = [];
+
+        $ledProjects = Project::where('student_id', $user->id)->count();
+        if ($ledProjects > 0) {
+            $links[] = "{$ledProjects} project(s) as team leader";
+        }
+
+        $memberships = ProjectMember::where('user_id', $user->id)->count();
+        if ($memberships > 0 && $ledProjects === 0) {
+            $links[] = "{$memberships} project team(s)";
+        }
+
+        $supervised = Project::where('supervisor_id', $user->id)->count();
+        if ($supervised > 0) {
+            $links[] = "{$supervised} supervised project(s)";
+        }
+
+        $reviews = EvaluatorReview::where('evaluator_id', $user->id)->count();
+        $assignments = ProjectEvaluator::where('evaluator_id', $user->id)->count();
+        if ($reviews > 0 || $assignments > 0) {
+            $links[] = max($reviews, $assignments).' evaluation record(s)';
+        }
+
+        return $links;
     }
 }

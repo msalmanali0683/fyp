@@ -17,8 +17,9 @@ class ProjectPhaseResource extends JsonResource
             'phase_label' => FypPhases::label($this->phase),
             'content' => $this->content,
             'attachment' => $this->attachment,
+            // Relative to the app base; the SPA prefixes its base path.
             'attachment_url' => $this->attachment
-                ? '/storage/'.ltrim(str_replace('\\', '/', $this->attachment), '/')
+                ? '/files/project-phases/'.$this->id
                 : null,
             'status' => $this->status,
             'status_label' => FypPhases::statusLabel($this->status),

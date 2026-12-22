@@ -28,7 +28,7 @@ class SessionReportService
     {
         $batchKey = now()->format('YmdHis').'_'.Str::lower(Str::random(6));
         $directory = "session-repository/{$session->id}/{$lifecyclePhase}/{$batchKey}";
-        Storage::disk('public')->makeDirectory($directory);
+        Storage::disk(config('fyp.private_disk', 'local'))->makeDirectory($directory);
 
         $projects = $this->projectsForSnapshot($session);
         $generatedAt = now();
@@ -128,12 +128,12 @@ class SessionReportService
 
         $fileName = "{$session->code}-{$lifecyclePhase}-workflow-report.pdf";
         $path = "{$directory}/{$fileName}";
-        Storage::disk('public')->put($path, $dompdf->output());
+        Storage::disk(config('fyp.private_disk', 'local'))->put($path, $dompdf->output());
 
         return [
             'path' => $path,
             'name' => $fileName,
-            'size' => Storage::disk('public')->size($path),
+            'size' => Storage::disk(config('fyp.private_disk', 'local'))->size($path),
         ];
     }
 
@@ -197,13 +197,13 @@ class SessionReportService
 
         $fileName = "{$session->code}-students-list.xlsx";
         $path = "{$directory}/{$fileName}";
-        $fullPath = Storage::disk('public')->path($path);
+        $fullPath = Storage::disk(config('fyp.private_disk', 'local'))->path($path);
         (new Xlsx($spreadsheet))->save($fullPath);
 
         return [
             'path' => $path,
             'name' => $fileName,
-            'size' => Storage::disk('public')->size($path),
+            'size' => Storage::disk(config('fyp.private_disk', 'local'))->size($path),
         ];
     }
 
@@ -252,13 +252,13 @@ class SessionReportService
 
         $fileName = "{$session->code}-projects-summary.xlsx";
         $path = "{$directory}/{$fileName}";
-        $fullPath = Storage::disk('public')->path($path);
+        $fullPath = Storage::disk(config('fyp.private_disk', 'local'))->path($path);
         (new Xlsx($spreadsheet))->save($fullPath);
 
         return [
             'path' => $path,
             'name' => $fileName,
-            'size' => Storage::disk('public')->size($path),
+            'size' => Storage::disk(config('fyp.private_disk', 'local'))->size($path),
         ];
     }
 
