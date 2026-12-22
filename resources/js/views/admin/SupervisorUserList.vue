@@ -52,7 +52,18 @@
       </div>
     </AppCard>
 
-    <DataTable title="All Supervisors" :columns="columns" :rows="users" :mobile-card-view="true">
+    <DataTable
+      title="All Supervisors"
+      :columns="columns"
+      :rows="users"
+      :mobile-card-view="true"
+      :loading="list.loading.value"
+      :error="list.error.value"
+      :pagination="list.meta"
+      @page-change="loadUsers"
+      @per-page-change="list.setPerPage"
+      @retry="loadUsers()"
+    >
       <template #cell-name="{ row }">
         <div class="avatar-cell">
           <img :src="avatarUrl(row.name)" :alt="row.name" />
@@ -179,6 +190,8 @@
 </template>
 
 <script setup>
+import { fetchAllPages } from '@/utils/fetchAllPages'
+import { usePagedList } from '@/composables/usePagedList'
 import { avatarDataUrl } from '@/utils/avatar'
 import { onMounted, reactive, ref, computed } from 'vue'
 import AppCard from '@/components/ui/AppCard.vue'
@@ -200,7 +213,6 @@ import { toast } from '@/composables/useToast'
 
 const authStore = useAuthStore()
 
-const users = ref([])
 const facultyOptions = ref([])
 const permissionGroups = ref([])
 const showModal = ref(false)
@@ -250,25 +262,25 @@ const statusVariant = (status) => ({
 }[status] || 'secondary')
 
 const buildParams = () => {
-  const params = { per_page: 100 }
+  const params = {}
   if (filters.search.trim()) params.search = filters.search.trim()
   if (filters.status) params.status = filters.status
   if (filters.program_id) params.program_id = filters.program_id
   return params
 }
 
-const loadUsers = async () => {
-  const res = await fetchSupervisorUsers(buildParams())
-  users.value = res.data.users
-}
+// Server-paginated; loadUsers() reloads the current page, loadUsers(1) the first.
+const list = usePagedList((paging) => fetchSupervisorUsers({ ...buildParams(), ...paging }))
+const users = list.rows
+const loadUsers = (page) => list.load(page)
 
-const applyFilters = () => loadUsers()
+const applyFilters = () => loadUsers(1)
 
 const resetFilters = () => {
   filters.search = ''
   filters.status = ''
   filters.program_id = ''
-  loadUsers()
+  loadUsers(1)
 }
 
 const resetForm = () => {
@@ -283,8 +295,8 @@ const resetForm = () => {
 }
 
 const loadFacultyOptions = async () => {
-  const res = await fetchFacultyUsers({ per_page: 200 })
-  facultyOptions.value = (res.data.users || []).filter((user) => !user.is_supervisor)
+  const all = await fetchAllPages(fetchFacultyUsers)
+  facultyOptions.value = all.filter((user) => !user.is_supervisor)
 }
 
 const openCreate = () => {

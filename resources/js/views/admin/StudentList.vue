@@ -70,7 +70,18 @@
       </div>
     </AppCard>
 
-    <DataTable title="All Students" :columns="columns" :rows="students" :mobile-card-view="true">
+    <DataTable
+      title="All Students"
+      :columns="columns"
+      :rows="students"
+      :mobile-card-view="true"
+      :loading="list.loading.value"
+      :error="list.error.value"
+      :pagination="list.meta"
+      @page-change="loadStudents"
+      @per-page-change="list.setPerPage"
+      @retry="loadStudents()"
+    >
       <template #cell-name="{ row }">
         <div class="avatar-cell">
           <img :src="avatarUrl(row.name)" :alt="row.name" />
@@ -225,6 +236,7 @@
 </template>
 
 <script setup>
+import { usePagedList } from '@/composables/usePagedList'
 import { avatarDataUrl } from '@/utils/avatar'
 import { onMounted, reactive, ref, computed, watch } from 'vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -245,7 +257,6 @@ import { toast } from '@/composables/useToast'
 
 const authStore = useAuthStore()
 
-const students = ref([])
 const permissionGroups = ref([])
 const sessionOptions = ref([])
 const showModal = ref(false)
@@ -310,7 +321,7 @@ const teamStatusVariant = (teamStatus) => {
 }
 
 const buildParams = () => {
-  const params = { per_page: 100 }
+  const params = {}
   if (filters.search.trim()) params.search = filters.search.trim()
   if (filters.status) params.status = filters.status
   if (filters.is_proposal_enrolled !== '') params.is_proposal_enrolled = filters.is_proposal_enrolled
@@ -329,12 +340,12 @@ const loadSessionFilterOptions = async () => {
   }
 }
 
-const loadStudents = async () => {
-  const res = await fetchStudents(buildParams())
-  students.value = res.data.users
-}
+// Server-paginated; loadStudents() reloads the current page, loadStudents(1) the first.
+const list = usePagedList((paging) => fetchStudents({ ...buildParams(), ...paging }))
+const students = list.rows
+const loadStudents = (page) => list.load(page)
 
-const applyFilters = () => loadStudents()
+const applyFilters = () => loadStudents(1)
 
 const resetFilters = () => {
   filters.search = ''
@@ -343,7 +354,7 @@ const resetFilters = () => {
   filters.in_team = ''
   filters.program_id = ''
   filters.session = ''
-  loadStudents()
+  loadStudents(1)
 }
 
 const resetForm = () => {

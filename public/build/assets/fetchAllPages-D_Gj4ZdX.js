@@ -1,0 +1,1 @@
+async function n(s,r=a=>a.data?.users||[],l=500){const a=[];for(let e=1;e<=100;e+=1){const t=await s({per_page:l,page:e});if(a.push(...r(t)||[]),e>=(t.data?.meta?.last_page||1))break}return a}export{n as f};

@@ -55,7 +55,18 @@
       </div>
     </AppCard>
 
-    <DataTable title="Staff Users" :columns="columns" :rows="users" :mobile-card-view="true">
+    <DataTable
+      title="Staff Users"
+      :columns="columns"
+      :rows="users"
+      :mobile-card-view="true"
+      :loading="list.loading.value"
+      :error="list.error.value"
+      :pagination="list.meta"
+      @page-change="loadUsers"
+      @per-page-change="list.setPerPage"
+      @retry="loadUsers()"
+    >
       <template #cell-name="{ row }">
         <div class="avatar-cell">
           <img :src="avatarUrl(row.name)" :alt="row.name" />
@@ -160,6 +171,7 @@
 </template>
 
 <script setup>
+import { usePagedList } from '@/composables/usePagedList'
 import { avatarDataUrl } from '@/utils/avatar'
 import { onMounted, reactive, ref, computed } from 'vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -179,7 +191,6 @@ import { toast } from '@/composables/useToast'
 const authStore = useAuthStore()
 const showDefaultPasswordAudit = ref(false)
 
-const users = ref([])
 const permissionGroups = ref([])
 const showModal = ref(false)
 const editingUser = ref(null)
@@ -227,25 +238,25 @@ const statusVariant = (status) => ({
 }[status] || 'secondary')
 
 const buildParams = () => {
-  const params = { per_page: 100, exclude_roles: 'student,faculty,supervisor,evaluator' }
+  const params = { exclude_roles: 'student,faculty,supervisor,evaluator' }
   if (filters.search.trim()) params.search = filters.search.trim()
   if (filters.role) params.role = filters.role
   if (filters.status) params.status = filters.status
   return params
 }
 
-const loadUsers = async () => {
-  const res = await fetchUsers(buildParams())
-  users.value = res.data.users
-}
+// Server-paginated; loadUsers() reloads the current page, loadUsers(1) the first.
+const list = usePagedList((paging) => fetchUsers({ ...buildParams(), ...paging }))
+const users = list.rows
+const loadUsers = (page) => list.load(page)
 
-const applyFilters = () => loadUsers()
+const applyFilters = () => loadUsers(1)
 
 const resetFilters = () => {
   filters.search = ''
   filters.role = ''
   filters.status = ''
-  loadUsers()
+  loadUsers(1)
 }
 
 const resetForm = () => {
