@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Auth\ProfileController;
 use App\Http\Controllers\Api\AutoEvaluatorAssignmentController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\DefaultPasswordController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\EvaluatorController;
 use App\Http\Controllers\Api\NotificationBroadcastController;
@@ -169,6 +170,12 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/proposal-sessions/{proposalSession}/complete-phase-2', [ProposalSessionController::class, 'completePhase2']);
     Route::post('/proposal-sessions/{proposalSession}/extensions', [ProposalSessionController::class, 'grantExtension']);
     Route::delete('/proposal-sessions/{proposalSession}/extensions/{user}', [ProposalSessionController::class, 'revokeExtension']);
+
+    // Global admins only: accounts still on the old default password.
+    Route::middleware('role:admin')->group(function () {
+        Route::post('/users/default-passwords/scan', [DefaultPasswordController::class, 'scan']);
+        Route::post('/users/default-passwords/reset', [DefaultPasswordController::class, 'reset']);
+    });
 
     Route::middleware('role:admin|fyp-committee-head')->group(function () {
         Route::apiResource('departments', DepartmentController::class)->only(['index', 'store', 'update']);

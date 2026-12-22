@@ -2,11 +2,21 @@
   <div>
     <PageHeader title="Users" subtitle="Manage admin and committee staff (excluding students, faculty, supervisors, and evaluators)" breadcrumb="Users">
       <template #actions>
+        <button
+          v-if="authStore.hasRole('admin')"
+          type="button"
+          class="btn btn-outline-danger btn-sm me-2"
+          @click="showDefaultPasswordAudit = true"
+        >
+          <i class="bi bi-shield-lock me-1"></i> Default passwords
+        </button>
         <button type="button" class="btn btn-primary btn-sm" @click="openCreate">
           <i class="bi bi-plus-lg me-1"></i> Add User
         </button>
       </template>
     </PageHeader>
+
+    <DefaultPasswordAudit v-if="showDefaultPasswordAudit" @close="showDefaultPasswordAudit = false" />
 
     <AppCard title="Filter Users" class="mb-3">
       <div class="row g-3 align-items-end filter-toolbar">
@@ -157,6 +167,7 @@ import AppCard from '@/components/ui/AppCard.vue'
 import DataTable from '@/components/table/DataTable.vue'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import UserAccessFields from '@/components/admin/UserAccessFields.vue'
+import DefaultPasswordAudit from '@/components/admin/DefaultPasswordAudit.vue'
 import ProgramDepartmentFields from '@/components/admin/ProgramDepartmentFields.vue'
 import { formatApiError } from '@/utils/apiErrors'
 import { fetchUsers, createUser, updateUser, deleteUser } from '@/api/users'
@@ -166,6 +177,7 @@ import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/composables/useToast'
 
 const authStore = useAuthStore()
+const showDefaultPasswordAudit = ref(false)
 
 const users = ref([])
 const permissionGroups = ref([])

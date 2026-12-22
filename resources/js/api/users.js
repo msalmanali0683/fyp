@@ -24,3 +24,13 @@ export const updateUserStatus = async (id, status) => {
   const { data } = await api.patch(`/api/users/${id}/status`, { status })
   return data
 }
+
+export const scanDefaultPasswords = async (afterId = 0) => {
+  const { data } = await api.post('/api/users/default-passwords/scan', { after_id: afterId })
+  return data
+}
+
+export const resetDefaultPasswords = async (userIds) => {
+  const { data } = await api.post('/api/users/default-passwords/reset', { user_ids: userIds })
+  return data
+}
